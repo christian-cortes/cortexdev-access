@@ -260,7 +260,6 @@
 
     var errorsCell = element('td', null, 'errors');
     errorsCell.setAttribute('data-th', 'Errores');
-    errorsCell.style.textAlign = 'center';
     if (project.error || project.errors_24h) {
       var errorBtn = element('button', null, 'btn btn-sm btn-link p-0 ' + (project.error ? 'text-danger' : 'text-warning'));
       errorBtn.type = 'button';

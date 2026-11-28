@@ -167,6 +167,9 @@ code {
 
 /* Navegación (nav pills) como botones segmentados compactos */
 .crumbs .nav-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   border: 1px solid var(--bs-border-color);
   background: var(--card);
   color: var(--bs-body-color);
@@ -176,7 +179,24 @@ code {
   transition: border-color .12s ease, background .12s ease, color .12s ease;
 }
 
+.crumbs .nav-link svg,
+.crumbs .nav-link img { width: 16px; height: 16px; flex: 0 0 auto; }
+
 .crumbs .nav-link:hover { border-color: var(--bs-primary); color: var(--bs-link-color); }
+
+/* Campana y usuario integrados en el nav con el mismo estilo cuadrado */
+.crumbs { align-items: center; gap: .5rem; }
+.crumbs .notif-dropdown,
+.crumbs .user-menu { flex: 0 0 auto; display: inline-flex; }
+.crumbs .notif-toggle,
+.crumbs .user-toggle {
+  border-radius: var(--mgr-radius-sm) !important;
+  border-color: var(--bs-border-color);
+  background: var(--card);
+  color: var(--bs-body-color);
+}
+.crumbs .notif-toggle svg,
+.crumbs .user-toggle svg { width: 16px; height: 16px; }
 
 .crumbs .nav-link.active {
   background: var(--accent-soft);
@@ -310,6 +330,13 @@ td.status .meta {
   white-space: nowrap;
 }
 
+/* Barras de métricas y acciones (Proyectos externos) */
+.metric-value { font-size: 12px; white-space: nowrap; }
+.progress { height: 8px; border-radius: 999px; background: var(--bs-tertiary-bg); }
+.progress-bar { border-radius: 999px; }
+.action-btn { display: inline-flex; align-items: center; justify-content: center; }
+td.errors { text-align: center; }
+
 /* Pills translúcidas (Bootstrap no trae badge translúcido) */
 .badge.rounded-pill {
   padding: 3px 10px;
@@ -364,8 +391,11 @@ td.status .meta {
 
 .user-menu-name { font-weight: 600; white-space: nowrap; }
 
+/* Cabecera: marca a la izquierda; navegación + campana + usuario a la derecha */
+.top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; }
+
 /* Barra derecha del header: navegación + campana + usuario en una fila */
-.header-tools { margin-left: auto; justify-content: flex-end; row-gap: .5rem; }
+.header-tools { display: flex; align-items: center; gap: .5rem; margin-left: auto; flex-wrap: wrap; justify-content: flex-end; row-gap: .5rem; }
 
 /* Campana de notificaciones (la inyecta app.js) */
 .notif-dropdown { display: inline-flex; }
@@ -384,6 +414,15 @@ td.status .meta {
   background: var(--bs-secondary-bg);
   font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: var(--muted);
 }
+.notif-menu-foot {
+  padding: 9px 14px; border-top: 1px solid var(--bs-border-color);
+  background: var(--bs-secondary-bg);
+}
+.notif-settings {
+  border: 0; background: transparent; padding: 0; cursor: pointer;
+  color: var(--bs-link-color); font-size: 12px; font-weight: 600;
+}
+.notif-settings:hover { text-decoration: underline; }
 .notif-menu-body {
   max-height: min(70vh, 520px); overflow-y: auto; padding: 10px;
   display: flex; flex-direction: column; gap: 8px;
@@ -537,22 +576,46 @@ a.card:hover .card-icon { transform: translateY(-1px) scale(1.04); }
   .stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
-/* Tablet estrecha: la tabla de 4 columnas puede partir el nombre para no
-   desbordar (las URLs ya usan word-break). */
+/* Tablet y móvil: cabecera compacta con iconos en una sola fila. */
 @media (max-width: 992px) {
+  .top {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: flex-start;
+    flex-wrap: nowrap;
+    gap: .75rem;
+  }
+  .header-tools {
+    width: 100%;
+    margin-left: 0;
+    flex-wrap: nowrap;
+    align-items: center;
+    justify-content: flex-start;
+  }
+  /* Todos los iconos (nav + campana + usuario) en la misma fila y cuadrados */
+  .crumbs {
+    width: 100%;
+    gap: .25rem;
+  }
+  .crumbs .nav-link { flex: 0 0 auto; white-space: nowrap; padding: .45rem; }
+  .crumbs .nav-link .nav-label { display: none; }
+
+  /* Tablet estrecha: la tabla de 4 columnas puede partir el nombre para no
+     desbordar (las URLs ya usan word-break). */
   table.links td.name { white-space: normal; }
 }
 
 /* ------------------------------- Móvil ----------------------------------- */
 @media (max-width: 820px) {
-  .wrap { padding: 18px 14px 44px; }
+  .wrap { padding: 16px 14px 40px; }
 
-  /* Cabecera en filas: marca; navegación (pills) y herramientas a ancho completo. */
-  .top { align-items: flex-start; row-gap: .75rem; }
-  .crumbs { width: 100%; }
-  .header-tools { width: 100%; margin-left: 0; justify-content: flex-start; }
+  .section-title { margin: 16px 0 8px; }
 
-  .section-title { margin: 20px 0 10px; }
+  /* Tarjetas y grid del Inicio más compactos */
+  .card .card-body { padding: 12px 14px; }
+  .stats-grid { gap: 8px; }
+  .stat { min-height: 60px; padding: 10px 12px; }
 
   /* Cada fila de la tabla se convierte en tarjeta */
   table.links {
@@ -598,6 +661,10 @@ a.card:hover .card-icon { transform: translateY(-1px) scale(1.04); }
     margin-bottom: 3px;
     border-bottom: 1px solid var(--bs-border-color);
   }
+
+  /* En tarjeta, el botón de errores se alinea con su etiqueta; acciones tocables */
+  td.errors { text-align: left; }
+  .action-btn { min-width: 34px; min-height: 34px; }
 
   table.links td:not(.name)::before {
     content: attr(data-th);

@@ -1,4 +1,4 @@
-<header class="top d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
+<header class="top mb-4">
 	<div class="brand d-flex align-items-center gap-3 min-w-0">
 		<div class="logo"><img src="/favicons/cortexdev-180.png" alt="CortexDev" width="42" height="42"></div>
 		<div>
@@ -6,12 +6,20 @@
 			<p class="mb-0 small text-body-secondary">{{ brand_subtitle|safe }}</p>
 		</div>
 	</div>
-	<nav class="crumbs nav nav-pills flex-wrap gap-2 small">
-		<a class="nav-link{% if active_nav == 'index' %} active{% endif %}" href="/">Inicio</a>
+	<nav class="crumbs nav nav-pills small">
+		<a class="nav-link{% if active_nav == 'index' %} active{% endif %}" href="/" aria-label="Inicio" title="Inicio">
+			<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+			<span class="nav-label">Inicio</span>
+		</a>
 		{% for item in nav_categories %}
-		<a class="nav-link{% if active_nav == item.slug %} active{% endif %}" href="{{ item.url }}">{{ item.title }}</a>
+		<a class="nav-link{% if active_nav == item.slug %} active{% endif %}" href="{{ item.url }}" aria-label="{{ item.title }}" title="{{ item.title }}">
+			{% if item.nav_icon %}<img src="/icons/{{ item.nav_icon }}.svg" alt="" width="16" height="16" loading="lazy" decoding="async">{% endif %}
+			<span class="nav-label">{{ item.title }}</span>
+		</a>
 		{% endfor %}
-		<a class="nav-link{% if active_nav == 'proyectos-externos' %} active{% endif %}" href="/proyectos-externos.html">Proyectos externos</a>
-		<a class="nav-link{% if active_nav == 'notificaciones' %} active{% endif %}" href="/notificaciones.html">Notificaciones</a>
+		<a class="nav-link{% if active_nav == 'proyectos-externos' %} active{% endif %}" href="/proyectos-externos.html" aria-label="Proyectos externos" title="Proyectos externos">
+			<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+			<span class="nav-label">Proyectos externos</span>
+		</a>
 	</nav>
 </header>

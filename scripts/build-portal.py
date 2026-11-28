@@ -113,6 +113,9 @@ def main():
         category["count_label"] = category.get("count_label", "servicios")
         category["note_header"] = category.get("note_header", "Nota")
         category["card_tech"] = category.get("card_tech") or []
+        category["nav_icon"] = category.get("nav_icon") or (
+            category["card_tech"][0] if category["card_tech"] else None
+        )
         category["show_card"] = bool(category.get("show_card", True))
         category["show_table"] = bool(category.get("show_table", True))
         category["show_nav"] = bool(category.get("show_nav", True))

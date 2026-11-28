@@ -137,7 +137,7 @@
     var tools = header.querySelector('.header-tools');
     if (!tools) {
       tools = document.createElement('div');
-      tools.className = 'header-tools d-flex flex-wrap align-items-center gap-2';
+      tools.className = 'header-tools';
       var nav = header.querySelector('nav.crumbs');
       if (nav) tools.appendChild(nav);
       header.appendChild(tools);
@@ -195,7 +195,8 @@
 
   function addUserMenu() {
     var tools = headerTools();
-    if (!tools || tools.querySelector('.user-menu')) return;
+    var nav = tools && (tools.querySelector('nav.crumbs') || document.querySelector('nav.crumbs'));
+    if (!nav || nav.querySelector('.user-menu')) return;
     var wrap = document.createElement('div');
     wrap.className = 'dropdown user-menu';
     wrap.innerHTML =
@@ -205,14 +206,12 @@
       '<li><span class="dropdown-item-text user-menu-name" id="user-name">Cuenta</span></li>' +
       '<li><hr class="dropdown-divider"></li>' +
       '<li><button class="dropdown-item" type="button" id="user-theme">Cambiar tema</button></li>' +
-      '<li><button class="dropdown-item" type="button" id="user-settings">Ajustes</button></li>' +
       '<li><hr class="dropdown-divider"></li>' +
       '<li><button class="dropdown-item" type="button" id="user-logout">Cerrar sesión</button></li>' +
       '</ul>';
-    tools.appendChild(wrap);
+    nav.appendChild(wrap);
 
     wrap.querySelector('#user-theme').addEventListener('click', toggleTheme);
-    wrap.querySelector('#user-settings').addEventListener('click', openNotifModal);
     var out = wrap.querySelector('#user-logout');
     out.addEventListener('click', function () {
       out.disabled = true;
@@ -384,18 +383,21 @@
 
   function addNotificationsBell() {
     var tools = headerTools();
-    if (!tools || document.getElementById('notif-toggle')) return;
+    var nav = tools && (tools.querySelector('nav.crumbs') || document.querySelector('nav.crumbs'));
+    if (!nav || document.getElementById('notif-toggle')) return;
     var wrap = document.createElement('div');
     wrap.className = 'dropdown notif-dropdown';
     wrap.innerHTML =
-      '<button class="btn btn-outline-secondary rounded-circle theme-toggle position-relative" id="notif-toggle"' +
+      '<button class="btn btn-outline-secondary rounded-circle theme-toggle notif-toggle position-relative" id="notif-toggle"' +
       ' type="button" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" aria-label="Ver notificaciones">' +
       BELL + '<span class="notif-badge" id="notif-count" hidden>0</span></button>' +
       '<div class="dropdown-menu dropdown-menu-end notif-menu" aria-labelledby="notif-toggle">' +
       '<div class="notif-menu-head"><span>Notificaciones</span>' +
       '<button type="button" class="notif-clear" id="notif-clear" hidden>Limpiar todo</button></div>' +
-      '<div class="notif-menu-body" id="notif-list"></div></div>';
-    tools.appendChild(wrap);
+      '<div class="notif-menu-body" id="notif-list"></div>' +
+      '<div class="notif-menu-foot"><button type="button" class="notif-settings" id="notif-settings">Configurar notificaciones</button></div>' +
+      '</div>';
+    nav.appendChild(wrap);
     var clearBtn = document.getElementById('notif-clear');
     if (clearBtn) {
       clearBtn.addEventListener('click', function () {
@@ -403,6 +405,15 @@
         notifActive.forEach(function (n) { acked.add(n.id); });
         notifSave(acked);
         renderNotifications();
+      });
+    }
+    var settingsBtn = document.getElementById('notif-settings');
+    if (settingsBtn) {
+      settingsBtn.addEventListener('click', function () {
+        if (window.bootstrap && window.bootstrap.Dropdown) {
+          window.bootstrap.Dropdown.getOrCreateInstance(document.getElementById('notif-toggle')).hide();
+        }
+        openNotifModal();
       });
     }
     renderNotifications();
