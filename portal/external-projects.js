@@ -20,6 +20,7 @@
   var COPY_ICON = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
   var SHARE_ICON = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.6" y1="10.7" x2="15.4" y2="6.3"/><line x1="8.6" y1="13.3" x2="15.4" y2="17.7"/></svg>';
   var CHECK_ICON = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>';
+  var ERROR_ICON = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>';
 
   function copyText(text) {
     if (navigator.clipboard && navigator.clipboard.writeText) {
@@ -161,6 +162,48 @@
     return pill;
   }
 
+  function ensureErrorModal() {
+    var modal = document.getElementById('external-error-modal');
+    if (modal) return modal;
+    modal = element('div', null, 'modal fade');
+    modal.id = 'external-error-modal';
+    modal.tabIndex = -1;
+    modal.setAttribute('aria-hidden', 'true');
+    modal.innerHTML =
+      '<div class="modal-dialog modal-dialog-centered">' +
+      '<div class="modal-content">' +
+      '<div class="modal-header"><h5 class="modal-title" id="external-error-title">Errores</h5>' +
+      '<button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button></div>' +
+      '<div class="modal-body" id="external-error-body"></div>' +
+      '</div></div>';
+    document.body.appendChild(modal);
+    return modal;
+  }
+
+  function openErrorModal(project) {
+    var modal = ensureErrorModal();
+    modal.querySelector('#external-error-title').textContent = 'Errores · ' + project.name;
+    var body = modal.querySelector('#external-error-body');
+    body.textContent = '';
+    var rows = [];
+    if (project.error) rows.push(['Último error', project.error, 'font-monospace']);
+    rows.push(['Fallos en 24h', String(project.errors_24h || 0)]);
+    rows.push(['Estado', project.state]);
+    if (project.code != null) rows.push(['Código HTTP', String(project.code)]);
+    if (project.checked_at) rows.push(['Último chequeo', new Date(project.checked_at).toLocaleString()]);
+    rows.forEach(function (item) {
+      var block = element('div', null, 'mb-2');
+      block.appendChild(element('div', item[0], 'small text-body-secondary'));
+      block.appendChild(element('div', item[1], item[2] || ''));
+      body.appendChild(block);
+    });
+    if (window.bootstrap && window.bootstrap.Modal) {
+      window.bootstrap.Modal.getOrCreateInstance(modal).show();
+    } else {
+      window.alert(body.textContent);
+    }
+  }
+
   function unifiedRow(project, maxLatency) {
     var row = element('tr');
 
@@ -215,11 +258,24 @@
     }
     row.appendChild(latencyCell);
 
-    var errorsCell = element('td');
+    var errorsCell = element('td', null, 'errors');
     errorsCell.setAttribute('data-th', 'Errores');
-    if (project.error) errorsCell.appendChild(element('div', project.error, 'small text-body-secondary'));
-    if (project.errors_24h) errorsCell.appendChild(element('div', project.errors_24h + ' fallo(s) en 24h', 'small text-body-secondary'));
-    if (!project.error && !project.errors_24h) errorsCell.textContent = '—';
+    errorsCell.style.textAlign = 'center';
+    if (project.error || project.errors_24h) {
+      var errorBtn = element('button', null, 'btn btn-sm btn-link p-0 ' + (project.error ? 'text-danger' : 'text-warning'));
+      errorBtn.type = 'button';
+      errorBtn.innerHTML = ERROR_ICON;
+      errorBtn.title = 'Ver errores';
+      errorBtn.setAttribute('aria-label', 'Ver errores');
+      errorBtn.addEventListener('click', function (event) {
+        event.preventDefault();
+        event.stopPropagation();
+        openErrorModal(project);
+      });
+      errorsCell.appendChild(errorBtn);
+    } else {
+      errorsCell.textContent = '—';
+    }
     row.appendChild(errorsCell);
 
     var checked = element('td', project.checked_at ? new Date(project.checked_at).toLocaleString() : '—');
@@ -242,9 +298,23 @@
     var table = element('table', null, 'table table-hover align-middle links');
     var head = element('thead');
     var header = element('tr');
-    ['Proyecto', 'Estado', 'Disponibilidad', 'Latencia', 'Errores', 'Último chequeo'].forEach(function (label) {
-      var th = element('th', label);
+    var columns = [
+      { label: 'Proyecto', minWidth: '320px' },
+      { label: 'Estado' },
+      { label: 'Disponibilidad' },
+      { label: 'Latencia' },
+      { label: 'Errores', shrink: true },
+      { label: 'Último chequeo' }
+    ];
+    columns.forEach(function (col) {
+      var th = element('th', col.label);
       th.scope = 'col';
+      if (col.minWidth) th.style.minWidth = col.minWidth;
+      if (col.shrink) {
+        th.style.width = '1%';
+        th.style.whiteSpace = 'nowrap';
+        th.style.textAlign = 'center';
+      }
       header.appendChild(th);
     });
     head.appendChild(header);
