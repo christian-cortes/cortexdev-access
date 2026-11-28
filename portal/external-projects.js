@@ -152,10 +152,6 @@
     return row;
   }
 
-  function displayUrl(url) {
-    return String(url).replace(/^https?:\/\//i, '').replace(/\/$/, '');
-  }
-
   function statePill(project) {
     var classes = { online: 'ok', auth: 'login', offline: 'err', unknown: 'unknown' };
     var labels = { online: 'Disponible', auth: 'Autenticación', offline: 'Caído', unknown: 'Pendiente' };
@@ -186,9 +182,9 @@
     } else {
       nameCell.appendChild(document.createTextNode(project.name + ' (URL inválida)'));
     }
-    var subtitle = element('div', null, 'small text-body-secondary d-flex align-items-center gap-2 flex-wrap');
+    var subtitle = element('div', null, 'd-flex align-items-center gap-2 flex-wrap');
     subtitle.style.whiteSpace = 'normal';
-    subtitle.appendChild(element('span', project.company + ' · ' + displayUrl(project.url)));
+    subtitle.appendChild(element('span', project.company, 'fw-bold fs-5'));
     if (safeUrl) {
       var actions = element('span', null, 'd-inline-flex align-items-center gap-1');
       actions.appendChild(actionButton('copy', safeUrl, project.name));
