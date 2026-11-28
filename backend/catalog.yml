@@ -91,7 +91,7 @@ categories:
       - {kind: tech, icon: python, label: Python}
   - slug: accesos-directos
     title: Accesos directos
-    description: Enlaces directos a phpMyAdmin y al portal de copias.
+    description: Enlaces directos a phpMyAdmin e informes de trabajo.
     url: /index.html
     note_header: Destino
     count_label: accesos
@@ -454,3 +454,11 @@ services:
     badge: false
     note: "Administración de MySQL"
     sort: 500
+  - slug: informes
+    name: Informes de trabajo
+    category: accesos-directos
+    url: https://informes.cortexdev.win
+    icon: informes.png
+    badge: false
+    note: "Informes de trabajo por periodo (Clínica San Rafael)"
+    sort: 510

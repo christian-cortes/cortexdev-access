@@ -30,6 +30,7 @@ class State:
         self.refreshing = False
         self.next_run_at = None
         self.stats_cache = {}
+        self.external_stats_cache = None
 
 
 state = State()
@@ -97,6 +98,7 @@ async def run_checks(already_claimed=False):
         }
         await external_icons.refresh(external.projects(), local_icons)
         state.stats_cache.clear()
+        state.external_stats_cache = None
         db.purge_old_checks()
         state.last_run = _iso_now()
         state.last_error = None
@@ -279,6 +281,16 @@ async def _loop():
             + timedelta(seconds=delay)
         ).isoformat()
         await asyncio.sleep(delay)
+
+
+def _get_external_stats():
+    cached = state.external_stats_cache
+    now = time.monotonic()
+    if cached and cached[0] > now:
+        return cached[1]
+    payload = external.stats()
+    state.external_stats_cache = (now + POLL_INTERVAL, payload)
+    return payload
 
 
 def _get_stats(window):
@@ -533,6 +545,7 @@ async def external_projects():
         for service in state.catalog.get("services", [])
     }
     projects = external.projects()
+    project_stats = _get_external_stats()
     for project in projects:
         project["icon"] = icons.get(project["local_slug"])
         project["icon_url"] = (
@@ -540,6 +553,12 @@ async def external_projects():
             if not project["icon"] and project["icon_type"]
             and project["url"] == project["icon_checked_url"] else None
         )
+        project.update(project_stats.get(project["id"], {
+            "availability_24h_pct": None,
+            "availability_7d_pct": None,
+            "avg_latency_24h_ms": None,
+            "errors_24h": 0,
+        }))
     return {
         "projects": projects,
         "last_run": state.last_run,

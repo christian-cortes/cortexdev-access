@@ -2,7 +2,7 @@
 
 {% block content %}
 <div class="section-title">Disponibilidad de proyectos por empresa</div>
-<p class="small text-body-secondary">Las caídas se confirman después de varios intentos. Los redireccionamientos y las respuestas de autenticación se consideran disponibles.</p>
+<p class="small text-body-secondary">Cada chequeo lee la respuesta completa (con timeout por dominio) para distinguir una caída real de un servicio lento. Las caídas se confirman después de varios intentos; los redireccionamientos y las respuestas de autenticación se consideran disponibles. Una sola tabla reúne estado, disponibilidad 24h/7d, latencia, errores y último chequeo de cada proyecto.</p>
 <div id="external-error" class="alert alert-warning" role="alert" hidden></div>
 <div id="external-projects" aria-live="polite">
 	<p class="text-body-secondary">Consultando proyectos…</p>

@@ -4,6 +4,7 @@ import os
 import sys
 import tempfile
 import unittest
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import patch
 
@@ -102,6 +103,70 @@ class ExternalTests(unittest.TestCase):
             asyncio.run(external.run_checks())
         self.assertEqual(external.projects()[0]["state"], "unknown")
         self.assertIsNone(external.projects()[0]["checked_at"])
+
+    def test_run_checks_records_history_and_uses_body_read(self):
+        captured = {}
+
+        async def fake(services):
+            captured["services"] = services
+            return [
+                {"ok": 1, "state": "online", "code": 200, "latency_ms": 5, "error": None}
+                for _ in services
+            ]
+
+        with patch.object(external.probe, "probe_all", fake):
+            asyncio.run(external.run_checks())
+        services = captured["services"]
+        self.assertTrue(services)
+        self.assertTrue(all(service["read_body"] for service in services))
+        self.assertTrue(all("timeout" in service for service in services))
+        with db.db() as conn:
+            count = conn.execute("SELECT COUNT(*) FROM external_checks").fetchone()[0]
+        self.assertEqual(count, len(services))
+
+    def test_url_change_resets_history(self):
+        with patch.object(external.notify, "publish"):
+            self.check(False)
+        with db.db() as conn:
+            before = conn.execute(
+                "SELECT COUNT(*) FROM external_checks WHERE project_id = 1"
+            ).fetchone()[0]
+        self.assertEqual(before, 1)
+        with db.db() as conn:
+            conn.execute("UPDATE external_projects SET url = 'https://new.example/' WHERE id = 1")
+        with patch.object(external.notify, "publish"):
+            self.check(True)
+        with db.db() as conn:
+            after = conn.execute(
+                "SELECT COUNT(*) FROM external_checks WHERE project_id = 1"
+            ).fetchone()[0]
+        self.assertEqual(after, 1)
+
+    def test_stats_computes_availability_and_latency(self):
+        now = datetime.now(timezone.utc)
+        recent = (now - timedelta(hours=1)).replace(microsecond=0).isoformat()
+        old = (now - timedelta(days=3)).replace(microsecond=0).isoformat()
+        with db.db() as conn:
+            conn.executemany(
+                """INSERT INTO external_checks
+                       (project_id, ts, ok, code, latency_ms, error, state)
+                   VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                [
+                    (1, recent, 1, 200, 100, None, "online"),
+                    (1, recent, 1, 200, 300, None, "online"),
+                    (1, recent, 0, None, 500, "ReadTimeout", "offline"),
+                    (1, old, 1, 200, 1000, None, "online"),
+                ],
+            )
+        stats = external.stats()[1]
+        self.assertEqual(stats["availability_24h_pct"], 66.7)
+        self.assertEqual(stats["availability_7d_pct"], 75.0)
+        self.assertEqual(stats["avg_latency_24h_ms"], 200)
+        self.assertEqual(stats["errors_24h"], 1)
+
+    def test_stats_empty_when_no_history(self):
+        stats = external.stats()
+        self.assertEqual(stats, {})
 
 
 if __name__ == "__main__":

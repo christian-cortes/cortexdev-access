@@ -71,6 +71,24 @@ class ApiTests(unittest.TestCase):
         cached = self.client.get("/api/catalog", headers={"If-None-Match": etag})
         self.assertEqual(cached.status_code, 304)
 
+    def test_external_stats_are_cached(self):
+        calls = {"n": 0}
+        real = main.external.stats
+
+        def counting():
+            calls["n"] += 1
+            return real()
+
+        main.external.stats = counting
+        main.state.external_stats_cache = None
+        try:
+            self.client.get("/api/external-projects")
+            self.client.get("/api/external-projects")
+            self.assertEqual(calls["n"], 1)
+        finally:
+            main.external.stats = real
+            main.state.external_stats_cache = None
+
     def test_stats_and_incidents(self):
         self.assertEqual(self.client.get("/api/stats?window=24h").status_code, 200)
         self.assertEqual(self.client.get("/api/stats?window=nope").status_code, 422)
@@ -97,6 +115,10 @@ class ApiTests(unittest.TestCase):
         self.assertIsNone(next(p for p in projects if p["name"] == "Daruma")["icon"])
         self.assertEqual(next(p for p in projects if p["id"] == 2)["icon_url"],
                          "/api/external-projects/2/icon")
+        project_one = next(p for p in projects if p["id"] == 1)
+        for field in ("availability_24h_pct", "availability_7d_pct",
+                      "avg_latency_24h_ms", "errors_24h"):
+            self.assertIn(field, project_one)
         self.assertEqual(self.client.get("/api/external-projects/2/icon").content, b"example")
         self.assertEqual(self.client.get("/api/external-projects/3/icon").status_code, 404)
         scopes = self.client.get("/api/scopes").json()["scopes"]

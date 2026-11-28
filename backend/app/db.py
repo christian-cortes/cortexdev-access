@@ -12,7 +12,8 @@ DEFAULT_DB_PATH = "/data/portal.db"
 CATALOG_PATH = os.environ.get("CATALOG_PATH", str(BASE_DIR / "catalog.yml"))
 RETENTION_DAYS = int(os.environ.get("RETENTION_DAYS", "7"))
 HOURLY_RETENTION_DAYS = int(os.environ.get("HOURLY_RETENTION_DAYS", "90"))
-SCHEMA_VERSION = 6
+EXTERNAL_RETENTION_DAYS = max(7, int(os.environ.get("EXTERNAL_RETENTION_DAYS", "7")))
+SCHEMA_VERSION = 7
 
 DEFAULT_ACCEPT = [200, 301, 302, 303, 307, 308, 401, 403]
 
@@ -103,8 +104,21 @@ CREATE TABLE IF NOT EXISTS external_projects (
     latency_ms INTEGER,
     error TEXT,
     failures INTEGER NOT NULL DEFAULT 0,
-    successes INTEGER NOT NULL DEFAULT 0
+    successes INTEGER NOT NULL DEFAULT 0,
+    timeout INTEGER
 );
+
+CREATE TABLE IF NOT EXISTS external_checks (
+    id          INTEGER PRIMARY KEY,
+    project_id  INTEGER NOT NULL REFERENCES external_projects(id) ON DELETE CASCADE,
+    ts          TEXT NOT NULL,
+    ok          INTEGER NOT NULL,
+    code        INTEGER,
+    latency_ms  INTEGER,
+    error       TEXT,
+    state       TEXT
+);
+CREATE INDEX IF NOT EXISTS external_checks_project_ts ON external_checks(project_id, ts);
 """
 
 
@@ -240,6 +254,30 @@ def _migrate(conn):
             if column not in _table_info(conn, "external_projects"):
                 conn.execute(f"ALTER TABLE external_projects ADD COLUMN {column} {kind}")
         conn.execute("PRAGMA user_version = 6")
+        version = 6
+
+    if version < 7:
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS external_checks (
+                id          INTEGER PRIMARY KEY,
+                project_id  INTEGER NOT NULL REFERENCES external_projects(id) ON DELETE CASCADE,
+                ts          TEXT NOT NULL,
+                ok          INTEGER NOT NULL,
+                code        INTEGER,
+                latency_ms  INTEGER,
+                error       TEXT,
+                state       TEXT
+            )
+            """
+        )
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS external_checks_project_ts "
+            "ON external_checks(project_id, ts)"
+        )
+        if "timeout" not in _table_info(conn, "external_projects"):
+            conn.execute("ALTER TABLE external_projects ADD COLUMN timeout INTEGER")
+        conn.execute("PRAGMA user_version = 7")
 
 
 def _close_duplicate_incidents(conn):
@@ -401,6 +439,24 @@ def record_checks(entries, ts=None):
         )
 
 
+def record_external_checks(entries, ts=None):
+    """Historial de sondeos de proyectos externos (id, ok, code, latency, error, state)."""
+    if not entries:
+        return
+    ts = ts or now_utc()
+    values = [(pid, ts, ok, code, latency, error, state)
+              for pid, ok, code, latency, error, state in entries]
+    with db() as conn:
+        conn.executemany(
+            """
+            INSERT INTO external_checks
+                (project_id, ts, ok, code, latency_ms, error, state)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+            """,
+            values,
+        )
+
+
 def _upsert_meta(conn, key, value):
     conn.execute(
         """
@@ -446,9 +502,13 @@ def purge_old_checks(force=False):
     hourly_cutoff = (
         now - timedelta(days=HOURLY_RETENTION_DAYS)
     ).replace(microsecond=0).isoformat()
+    external_cutoff = (
+        now - timedelta(days=EXTERNAL_RETENTION_DAYS)
+    ).replace(microsecond=0).isoformat()
     with db() as conn:
         conn.execute("DELETE FROM checks WHERE ts < ?", (checks_cutoff,))
         conn.execute("DELETE FROM checks_hourly WHERE hour_ts < ?", (hourly_cutoff,))
+        conn.execute("DELETE FROM external_checks WHERE ts < ?", (external_cutoff,))
         _upsert_meta(conn, "last_purge", now.replace(microsecond=0).isoformat())
     return True
 

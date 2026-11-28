@@ -13,10 +13,10 @@
     - {name: SAPG, url: 'https://socimedicostools.com/sapg/', local_slug: sapg-laravel}
     - {name: Socimedicos, url: 'https://socimedicostools.info/'}
     - {name: Lenus DataHub, url: 'https://socimedicostools.com/datahublenus/'}
-    - {name: Admin Portal Pacientes, url: 'https://admin-portal.misanrafael.com/dashboard', local_slug: admin-portal-pacientes}
-    - {name: Portal Pacientes, url: 'https://misanrafael.com/login', local_slug: portal-pacientes}
-    - {name: Admin App, url: 'https://admin-app.misanrafael.com/admin/login', local_slug: app-admin}
-    - {name: Empleados App, url: 'https://empleados.misanrafael.com/ingreso', local_slug: app-admin}
+    - {name: Admin Portal Pacientes, url: 'https://admin-portal.misanrafael.com/dashboard', local_slug: admin-portal-pacientes, timeout: 15}
+    - {name: Portal Pacientes, url: 'https://misanrafael.com/login', local_slug: portal-pacientes, timeout: 15}
+    - {name: Admin App, url: 'https://admin-app.misanrafael.com/admin/login', local_slug: app-admin, timeout: 15}
+    - {name: Empleados App, url: 'https://empleados.misanrafael.com/ingreso', local_slug: app-admin, timeout: 15}
 - company: Ruta 56
   projects:
     - {name: Ruta 56, url: 'https://ruta56pay.net', local_slug: ruta56}

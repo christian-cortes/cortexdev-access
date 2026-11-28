@@ -90,6 +90,18 @@ de notificaciones del área Portal, configurables también por proyecto. Los
 redireccionamientos y las respuestas 401/403 se consideran disponibles; se
 verifica el certificado TLS y un certificado inválido se reporta como fallo.
 
+Cada sondeo **lee el cuerpo de la respuesta** (hasta 64 KB) en vez de cerrar tras
+las cabeceras, de modo que un cuerpo colgado se detecta como `ReadTimeout` (caída
+real) y no como falso positivo. El timeout es configurable por proyecto con la
+clave `timeout` (segundos) del YAML; las SPAs lentas de `misanrafael.com` usan
+15 s. El servicio interno del portal mantiene el comportamiento anterior.
+
+Se guarda historial de cada chequeo en `external_checks` y la página muestra, por
+proyecto: **disponibilidad 24h y 7d** (`100 * ok / total` sobre los checks de la
+ventana), **latencia** (última y media de 24h sobre checks correctos), **código de
+respuesta** del último chequeo y **errores** (último error y nº de fallos en 24h).
+El historial externo se conserva `EXTERNAL_RETENTION_DAYS` días (por defecto 7).
+
 La primera inicialización importa `backend/external-projects.yml` a la tabla
 `external_projects` de `backend/data/portal.db`. Después la base de datos es la
 fuente de verdad y los reinicios no sobrescriben los cambios. Para editar mediante

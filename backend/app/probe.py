@@ -6,6 +6,7 @@ import httpx
 
 PROBE_TIMEOUT = float(os.environ.get("PROBE_TIMEOUT", "5"))
 PROBE_CONCURRENCY = int(os.environ.get("PROBE_CONCURRENCY", "10"))
+PROBE_MAX_BODY = int(os.environ.get("PROBE_MAX_BODY", str(64 * 1024)))
 USER_AGENT = "cortexdev-portal-check/1.0"
 
 
@@ -25,17 +26,25 @@ def _verify():
 async def probe_one(client, service):
     url = service.get("probe_url") or service["url"]
     method = (service.get("method") or "GET").upper()
+    timeout = httpx.Timeout(float(service.get("timeout") or PROBE_TIMEOUT))
+    read_body = bool(service.get("read_body"))
+    max_body = int(service.get("max_body_bytes") or PROBE_MAX_BODY)
     started = time.perf_counter()
     try:
-        request = client.build_request(method, url)
-        response = await client.send(request, stream=True)
-        await response.aclose()
+        async with client.stream(method, url, timeout=timeout) as response:
+            code = response.status_code
+            if read_body:
+                read = 0
+                async for chunk in response.aiter_bytes():
+                    read += len(chunk)
+                    if read >= max_body:
+                        break
         latency = int((time.perf_counter() - started) * 1000)
-        state = classify(response.status_code, service["accept_set"])
+        state = classify(code, service["accept_set"])
         return {
             "ok": 1 if state in ("online", "auth") else 0,
             "state": state,
-            "code": response.status_code,
+            "code": code,
             "latency_ms": latency,
             "error": None,
         }
