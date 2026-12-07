@@ -323,6 +323,17 @@ services:
     color: "#ef4223"
     note: "Versión Laravel"
     sort: 220
+  - slug: educacion
+    name: Educación
+    category: laravel
+    url: https://educacion.cortexdev.win
+    probe_url: https://educacion.cortexdev.win/login
+    accept: [200]
+    tech: [laravel]
+    badge: false
+    color: "#3B5B8A"
+    note: "Plataforma familiar de aprendizaje: perfiles, Mi día y actividades"
+    sort: 230
 
   # --------------------------- CodeIgniter / PHP ---------------------------
   - slug: csr-support
