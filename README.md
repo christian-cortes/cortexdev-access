@@ -84,9 +84,12 @@ scripts/deploy.sh                 # git pull + docker compose up -d --build
 ## Proyectos externos
 
 La pestaña **Proyectos externos** agrupa los proyectos por empresa y los sondea
-con el intervalo y los umbrales del portal (por defecto, tres fallos para declarar
-una caída y dos éxitos para recuperación). Los eventos utilizan las preferencias
-de notificaciones del área Portal, configurables también por proyecto. Los
+con el intervalo del portal pero con **umbrales propios configurables**:
+`EXTERNAL_FAIL_THRESHOLD` (por defecto **3**) exige una caída sostenida de fallos
+consecutivos antes de declarar el proyecto caído y enviar el aviso, y
+`EXTERNAL_OK_THRESHOLD` (por defecto **2**) éxitos consecutivos para recuperarlo.
+Son independientes de los umbrales de los servicios del portal. Los eventos utilizan
+las preferencias de notificaciones del área Portal, configurables también por proyecto. Los
 redireccionamientos y las respuestas 401/403 se consideran disponibles; se
 verifica el certificado TLS y un certificado inválido se reporta como fallo.
 
@@ -342,7 +345,7 @@ hardcodeadas en HTML.
   (idempotente). No hay que tocar los HTML.
 
 Variables de `portal_api` (compose): `DB_PATH`, `CATALOG_PATH`, `POLL_INTERVAL`, `PROBE_TIMEOUT`,
-`RETENTION_DAYS`, `PORTAL_DISABLE_POLL`. La verificación TLS usa las CAs del sistema
+`RETENTION_DAYS`, `EXTERNAL_FAIL_THRESHOLD`, `EXTERNAL_OK_THRESHOLD`, `PORTAL_DISABLE_POLL`. La verificación TLS usa las CAs del sistema
 (Let's Encrypt). El breakpoint móvil real de `portal/style.css` es 820 px.
 
 ## Copias de seguridad (`backupcsr/`)

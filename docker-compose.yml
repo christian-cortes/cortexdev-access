@@ -30,6 +30,9 @@ services:
       POLL_INTERVAL: "30"
       PROBE_TIMEOUT: "5"
       RETENTION_DAYS: "7"
+      # Umbrales propios de proyectos externos (caída sostenida / recuperación).
+      EXTERNAL_FAIL_THRESHOLD: ${EXTERNAL_FAIL_THRESHOLD:-3}
+      EXTERNAL_OK_THRESHOLD: ${EXTERNAL_OK_THRESHOLD:-2}
       # Publicación de eventos (servicio caído/recuperado) al servicio de notificaciones.
       NOTIFY_URL: "http://127.0.0.1:8490"
       NOTIFY_INGEST_TOKEN: ${NOTIFY_INGEST_TOKEN:-}

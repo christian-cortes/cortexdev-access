@@ -30,6 +30,11 @@ def _env_int(name: str, default: int) -> int:
 FAIL_THRESHOLD = _env_int("PORTAL_FAIL_THRESHOLD", 3)
 OK_THRESHOLD = _env_int("PORTAL_OK_THRESHOLD", 2)
 
+# Umbrales propios de proyectos externos (independientes de los del portal):
+# una caída solo se declara tras una racha sostenida de fallos.
+EXTERNAL_FAIL_THRESHOLD = _env_int("EXTERNAL_FAIL_THRESHOLD", 3)
+EXTERNAL_OK_THRESHOLD = _env_int("EXTERNAL_OK_THRESHOLD", 2)
+
 
 def _streak(oks, want: bool) -> int:
     count = 0
@@ -45,7 +50,9 @@ def _up_state(latest_state: str) -> str:
     return latest_state if latest_state in UP_STATES else "online"
 
 
-def advance(committed: str, oks, latest_state: str) -> str:
+def advance(committed: str, oks, latest_state: str,
+            fail_threshold: int = FAIL_THRESHOLD,
+            ok_threshold: int = OK_THRESHOLD) -> str:
     """Nuevo estado comprometido a partir del anterior y los últimos sondeos."""
     if committed not in VALID:
         committed = UNKNOWN
@@ -53,18 +60,18 @@ def advance(committed: str, oks, latest_state: str) -> str:
     up_streak = _streak(oks, True)
 
     if committed == OFFLINE:
-        if up_streak >= OK_THRESHOLD:
+        if up_streak >= ok_threshold:
             return _up_state(latest_state)
         return OFFLINE
 
     if committed == UNKNOWN:
-        if down_streak >= FAIL_THRESHOLD:
+        if down_streak >= fail_threshold:
             return OFFLINE
         if up_streak >= 1:
             return _up_state(latest_state)
         return UNKNOWN
 
     # committed está arriba (online/auth): sólo baja con la racha de fallos.
-    if down_streak >= FAIL_THRESHOLD:
+    if down_streak >= fail_threshold:
         return OFFLINE
     return committed

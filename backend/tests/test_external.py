@@ -48,7 +48,7 @@ class ExternalTests(unittest.TestCase):
 
     def test_down_and_recovery_only_notify_on_transition(self):
         with patch.object(external.notify, "publish") as publish:
-            for _ in range(status.FAIL_THRESHOLD - 1):
+            for _ in range(status.EXTERNAL_FAIL_THRESHOLD - 1):
                 self.check(False)
             self.assertEqual(external.projects()[0]["state"], "unknown")
             publish.assert_not_called()
@@ -58,15 +58,27 @@ class ExternalTests(unittest.TestCase):
             self.assertEqual(publish.call_count, 1)
             self.assertEqual(publish.call_args.args[1], "service.down")
             self.assertEqual(publish.call_args.kwargs["scope"], "external-1")
-            for _ in range(status.OK_THRESHOLD):
+            for _ in range(status.EXTERNAL_OK_THRESHOLD):
                 self.check(True)
             self.assertEqual(external.projects()[0]["state"], "online")
             self.assertEqual(publish.call_count, 2)
             self.assertEqual(publish.call_args.args[1], "service.recovered")
 
+    def test_external_fail_threshold_is_configurable(self):
+        with patch.object(status, "EXTERNAL_FAIL_THRESHOLD", 4), \
+                patch.object(external.notify, "publish") as publish:
+            for _ in range(3):
+                self.check(False)
+            self.assertEqual(external.projects()[0]["state"], "unknown")
+            publish.assert_not_called()
+            self.check(False)
+            self.assertEqual(external.projects()[0]["state"], "offline")
+            self.assertEqual(publish.call_count, 1)
+            self.assertEqual(publish.call_args.args[1], "service.down")
+
     def test_url_change_discards_old_status_and_streak(self):
         with patch.object(external.notify, "publish"):
-            for _ in range(status.FAIL_THRESHOLD):
+            for _ in range(status.EXTERNAL_FAIL_THRESHOLD):
                 self.check(False)
             with db.db() as conn:
                 conn.execute("UPDATE external_projects SET url = 'https://new.example/' WHERE id = 1")

@@ -43,6 +43,26 @@ class AdvanceTests(unittest.TestCase):
     def test_invalid_committed_treated_unknown(self):
         self.assertEqual(status.advance("garbage", [True], "online"), "online")
 
+    def test_custom_fail_threshold(self):
+        self.assertEqual(
+            status.advance("online", [False, False, False], "offline", fail_threshold=4),
+            "online",
+        )
+        self.assertEqual(
+            status.advance("online", [False, False, False, False], "offline", fail_threshold=4),
+            "offline",
+        )
+
+    def test_custom_ok_threshold(self):
+        self.assertEqual(
+            status.advance("offline", [True], "online", ok_threshold=3),
+            "offline",
+        )
+        self.assertEqual(
+            status.advance("offline", [True, True, True], "online", ok_threshold=3),
+            "online",
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

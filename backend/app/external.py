@@ -161,9 +161,12 @@ async def run_checks():
             successes = (0 if changed_url else current["successes"]) + 1 if result["ok"] else 0
             streak = [bool(result["ok"])] * min(
                 successes if result["ok"] else failures,
-                max(status.FAIL_THRESHOLD, status.OK_THRESHOLD),
+                max(status.EXTERNAL_FAIL_THRESHOLD, status.EXTERNAL_OK_THRESHOLD),
             )
-            new = status.advance(old, streak, result["state"])
+            new = status.advance(
+                old, streak, result["state"],
+                status.EXTERNAL_FAIL_THRESHOLD, status.EXTERNAL_OK_THRESHOLD,
+            )
             since = now if changed_url or new != old else current["state_since"]
             conn.execute(
                 """UPDATE external_projects SET state = ?, state_since = ?, checked_url = ?,
