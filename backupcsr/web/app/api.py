@@ -1272,11 +1272,11 @@ async def job_definition(slug: str, user: dict = Depends(auth.require_admin)):
 async def update_job_def(slug: str, payload: JobDefIn, user: dict = Depends(auth.require_admin)):
     _require_manage_jobs()
     _require_db()
-    if not catalog.is_managed(slug):
-        raise HTTPException(
-            status_code=409,
-            detail="solo las tareas creadas desde el portal se re-editan aquí",
-        )
+    # La edición completa aplica a cualquier tarea existente (base de jobs.yml o del
+    # portal). Al guardar, `_persist_job` escribe su overlay: una tarea base pasa a
+    # ser gestionada por el portal (el overlay manda sobre jobs.yml).
+    if find_job(slug) is None:
+        raise HTTPException(status_code=404, detail="job no encontrado")
     job_def = _build_job_def(slug, payload)
     _ensure_lockfile_free(job_def["lockfile"], slug)
     text = jobgen.render_script(job_def)
@@ -1291,23 +1291,42 @@ async def update_job_def(slug: str, payload: JobDefIn, user: dict = Depends(auth
 
 @router.delete("/jobs/{slug}")
 async def delete_job_def(slug: str, user: dict = Depends(auth.require_admin)):
+    """Elimina DEFINITIVAMENTE una tarea: script, overlay/blocklist, cron y fila de BD.
+
+    La fila de `jobs` se borra y su histórico (runs/incidentes/tamaños) cae por
+    ON DELETE CASCADE. Los datos ya copiados en el NAS NO se tocan. Aplica también a
+    las tareas base de jobs.yml (se anotan en la blocklist para que no reaparezcan).
+    """
     _require_manage_jobs()
     _require_db()
-    if not catalog.is_managed(slug):
-        raise HTTPException(
-            status_code=409,
-            detail="solo las tareas creadas desde el portal se eliminan aquí",
-        )
     job = find_job(slug)
+    # ¿Existe en el catálogo base de jobs.yml? Eso manda para la blocklist, no el
+    # overlay: una tarea base editada (promovida) también debe quedar bloqueada.
+    is_base = slug in catalog.base_slugs()
+    if job is None and not is_base:
+        raise HTTPException(status_code=404, detail="job no encontrado")
     if job and runner.is_running(job):
         raise HTTPException(status_code=409, detail="la tarea está corriendo; espera a que termine")
+    was_managed = catalog.is_managed(slug)
+    # Borrar la fila PRIMERO: si la BD falla no se ha tocado nada y el reintento
+    # funciona (antes, un fallo de BD tras borrar script/overlay/blocklist dejaba la
+    # tarea irrecuperable con 404 y un cron apuntando a un script ausente).
+    db.execute("DELETE FROM jobs WHERE slug = %s", (slug,))
     jobgen.remove_script(slug)
-    catalog.delete_overlay(slug)
-    catalog.set_enabled(slug, False)
+    if was_managed:
+        catalog.delete_overlay(slug)
+    if is_base:
+        # Tarea de jobs.yml (editada o no): la blocklist evita que `sync-jobs` la
+        # reincorpore; en una tarea base editada, borrar solo el overlay no basta.
+        catalog.mark_deleted(slug)
     if config.MANAGE_CRON:
         cronfile.write(effective_jobs())
+    else:
+        # Sin gestión de cron no se reescribe todo el archivo: solo se quita la línea
+        # de esta tarea para no dejar un disparo apuntando a un script borrado.
+        cronfile.remove(slug)
     audit(user["username"], "job-delete", slug)
-    return {"ok": True}
+    return {"ok": True, "deleted": True}
 
 
 @router.get("/credentials/groups")

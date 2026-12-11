@@ -110,7 +110,8 @@ y los logs, y para lanzar los jobs con el mismo `flock` que usa cron. nginx (con
 2. **Base y usuario**: ejecutar `sql/bootstrap.sql` como admin de MySQL (cambiar la clave). El
    usuario `backupcsr_web` siempre lleva password fuerte; nunca vacío.
 3. **`/etc/backupcsr/web.env`** (0600 root) a partir de `conf/web.env.example`, con `BACKUP_DB_*`,
-   `BACKUP_SECRET_KEY`, `BACKUP_MANAGE_CRON` y, si se usa el planificador, `BACKUP_SCHEDULER=1`
+   `BACKUP_SECRET_KEY`, `BACKUP_MANAGE_CRON`, `BACKUP_MANAGE_JOBS` (crear/eliminar tareas desde el
+   portal) y, si se usa el planificador, `BACKUP_SCHEDULER=1`
    (más `BACKUP_MAX_JOBS`, `BACKUP_MAX_PER_HOST`, `BACKUP_RETRY_*` y `BACKUP_JOB_TIMEOUT`); con
    `0`, `install.sh` no arranca `backupcsr-scheduler` y el cron usa el respaldo serial (que
    produce rondas `OMITIDO`).
@@ -128,6 +129,13 @@ Encender o apagar el planificador sin reinstalar todo:
 ```bash
 sudo backupcsr/web/install.sh --enable-scheduler    # BACKUP_SCHEDULER=1 + enable --now
 sudo backupcsr/web/install.sh --disable-scheduler   # vuelve al modo serial
+```
+
+Habilitar la gestión de tareas (crear/editar/eliminar y reescribir el cron) sin
+reinstalar; fija `BACKUP_MANAGE_JOBS=1` y `BACKUP_MANAGE_CRON=1` de forma idempotente:
+
+```bash
+sudo backupcsr/web/install.sh --enable-manage
 ```
 
 Luego, para publicar la UI:
@@ -221,10 +229,34 @@ más una **vista previa** del script y de las próximas ejecuciones antes de gua
   `/etc/backupcsr/jobs.d/<slug>.yml` (sobrevive a `install.sh`, que sobrescribe
   `/opt/backupcsr/web/jobs.yml`). `catalog.py` fusiona `jobs.yml` + el overlay, así que
   `sync-jobs` no las deshabilita.
-- Se pueden **re-editar** (regenera script/overlay/cron) y **eliminar** (borra script, overlay
-  y línea de cron, deshabilita la fila de BD y **conserva el histórico**; las credenciales no
-  se borran solas porque pueden ser compartidas). Todo queda en la **Auditoría**
-  (`job-create`, `job-update`, `job-delete`).
+- Se pueden **re-editar** (regenera script/overlay/cron) y **eliminar definitivamente** (ver
+  abajo). Todo queda en la **Auditoría** (`job-create`, `job-update`, `job-delete`).
+
+### Eliminar definitivamente
+
+`DELETE /api/jobs/{slug}` (admin + `BACKUP_MANAGE_JOBS=1`) borra sin vuelta atrás:
+
+1. el script `/opt/backupcsr/jobs/<slug>.sh`,
+2. su línea de cron (siempre se elimina; con `BACKUP_MANAGE_CRON=1` se reescribe el
+   archivo completo desde la BD, con `0` solo se quita esa línea),
+3. la fila de la tabla `jobs`, y su histórico (`runs`, `run_files`, `incidents`,
+   `size_snapshots`) por `ON DELETE CASCADE`.
+
+**Los datos ya copiados en `/mnt/nas/<destino>` NO se tocan** (el borrado es del alta, el
+horario y el histórico, no de la copia en sí). Las credenciales compartidas del origen tampoco
+se borran. Aplica a **cualquier** tarea, incluidas las de `jobs.yml` (no solo las creadas
+desde el portal).
+
+Para que una tarea de `jobs.yml` borrada por la UI **no reaparezca** al arrancar o en
+`scripts/deploy.sh` (`sync-jobs` reinserta las del YAML), el borrado anota su slug en la
+blocklist durable `/etc/backupcsr/deleted-jobs.txt` (una por línea, `0600`). `catalog.load_catalog`
+resta esos slugs del catálogo. Para **restaurarla** hay que quitar el slug de ese archivo y
+volver a ejecutar `sync-jobs`:
+
+```bash
+sudo sed -i '/^mi-tarea$/d' /etc/backupcsr/deleted-jobs.txt
+cd /opt/backupcsr/web && venv/bin/python -m app.cli sync-jobs
+```
 
 Endpoints: `POST /api/jobs`, `PUT /api/jobs/{slug}`, `DELETE /api/jobs/{slug}`,
 `POST /api/jobs/preview`, `GET /api/jobs/{slug}/definition`, `GET /api/credentials/groups`
@@ -265,7 +297,8 @@ Todo bajo `/api/`, con sesión salvo `/api/health` y `/api/auth/login`.
   `POST /api/jobs/{slug}/reset-schedule` (admin), `GET /api/jobs/{slug}/cron-preview` (admin),
   `GET /api/jobs/{slug}/script` (script real en solo lectura + `drift`)
 - `POST /api/jobs` / `PUT /api/jobs/{slug}` / `DELETE /api/jobs/{slug}` (admin +
-  `BACKUP_MANAGE_JOBS=1`), `POST /api/jobs/preview`, `GET /api/jobs/{slug}/definition`,
+  `BACKUP_MANAGE_JOBS=1`; `DELETE` es **definitivo**: script + cron + fila de BD + histórico,
+  conserva los datos del NAS), `POST /api/jobs/preview`, `GET /api/jobs/{slug}/definition`,
   `GET /api/credentials/groups` (admin)
 - `GET /api/runs`, `GET /api/runs/{id}`, `GET /api/runs/{id}/log`,
   `GET /api/runs/export?format=csv|json` (filtros `job`, `status`, `desde`, `hasta`)

@@ -367,7 +367,9 @@ secretos y corte desde `ubuntu-docker`) en [`backupcsr/README.md`](backupcsr/REA
 `backupcsr/web/` añade un portal web (Bootstrap 5, app-shell con barra lateral) para ver el estado,
 el **tamaño (GB) almacenado por tarea** con su tendencia, ejecutar/reintentar jobs, consultar el
 historial (con export CSV/JSON), navegar los archivos de cada copia, y —con la gestión activada—
-editar el horario con presets y previsualización. Incluye usuarios (`admin`/`viewer`), auditoría y
+editar el horario con presets y previsualización; con `BACKUP_MANAGE_JOBS=1` también **crear**
+tareas nuevas y **eliminar definitivamente** las existentes (script + cron + BD + histórico,
+conservando los datos del NAS). Incluye usuarios (`admin`/`viewer`), auditoría y
 alertas (jobs vencidos/fallidos, NAS lleno). El panel usa **una sola barra de acciones** con
 selección de fila (estilo DataTables *Buttons*) e iconos **Font Awesome 6.5.2** vendoreados; los
 gráficos son SVG propios embebidos y el tema es claro por defecto con toggle oscuro (sin CDN ni

@@ -34,6 +34,10 @@ JOBS_DIR = OPT_DIR / "jobs"
 JOBS_OVERLAY_DIR = Path(os.environ.get("BACKUP_JOBS_DIR", str(ETC_DIR / "jobs.d")))
 # Respaldos de scripts al regenerar/eliminar (fuera de /opt/backupcsr/jobs).
 JOBS_BACKUPS_DIR = ETC_DIR / "jobs-backups"
+# Blocklist durable de tareas eliminadas definitivamente desde el portal. Se resta
+# del catálogo para que `sync-jobs` (al arrancar / deploy) no resucite tareas de
+# jobs.yml que se borraron por la UI.
+DELETED_JOBS_FILE = Path(os.environ.get("BACKUP_DELETED_JOBS", str(ETC_DIR / "deleted-jobs.txt")))
 # Credenciales de los orígenes (los jobs las cargan con `load_credentials`).
 CREDENTIALS_FILE = Path(os.environ.get("BACKUP_CREDENTIALS", str(ETC_DIR / "credentials.env")))
 KEYS_DIR = ETC_DIR / "keys"

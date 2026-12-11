@@ -8,6 +8,7 @@
 #   sudo backupcsr/web/install.sh --skip-db      # no aplica schema ni crea admin
 #   sudo backupcsr/web/install.sh --enable-scheduler   # solo activa el planificador
 #   sudo backupcsr/web/install.sh --disable-scheduler  # solo lo desactiva (vuelve al serial)
+#   sudo backupcsr/web/install.sh --enable-manage      # habilita crear/editar/eliminar tareas
 #
 # Prerrequisitos (una vez, ver backupcsr/web/README.md):
 #   1) MySQL de ubuntu-docker (.87) publicado en la LAN y con la BD/usuario creados
@@ -26,12 +27,14 @@ PORT=8089
 DO_APT=1
 DO_DB=1
 SCHED_MODE=""
+MANAGE_MODE=""
 for arg in "$@"; do
 	case "$arg" in
 		--no-apt) DO_APT=0 ;;
 		--skip-db) DO_DB=0 ;;
 		--enable-scheduler) SCHED_MODE="enable" ;;
 		--disable-scheduler) SCHED_MODE="disable" ;;
+		--enable-manage) MANAGE_MODE="enable" ;;
 		*) echo "Opción desconocida: $arg" >&2; exit 2 ;;
 	esac
 done
@@ -89,6 +92,29 @@ if [ -n "$SCHED_MODE" ]; then
 		systemctl restart backupcsr-web.service || true
 		echo "planificador deshabilitado (BACKUP_SCHEDULER=0); el cron usa el respaldo serial"
 	fi
+	exit 0
+fi
+
+# Atajo: habilitar la gestión completa de tareas desde el portal (crear, editar,
+# eliminar y reescribir el cron) sin reinstalar. Idempotente.
+if [ "$MANAGE_MODE" = "enable" ]; then
+	if [ ! -f "$ENV_FILE" ]; then
+		echo "ERROR: no existe $ENV_FILE; ejecuta install.sh completo primero" >&2
+		exit 1
+	fi
+	set_env_flag BACKUP_MANAGE_JOBS 1
+	set_env_flag BACKUP_MANAGE_CRON 1
+	systemctl daemon-reload
+	# Reconciliar BD y cron ANTES de cederle la propiedad del cron al portal, para que
+	# la primera acción no aplique desvíos acumulados de golpe. Best-effort.
+	if [ -x "$WEB_DIR/venv/bin/python" ]; then
+		( cd "$WEB_DIR" && set -a && . "$ENV_FILE" && set +a \
+			&& venv/bin/python -m app.cli sync-jobs \
+			&& venv/bin/python -m app.cli render-cron --apply ) \
+			|| echo "ADVERTENCIA: no se pudo reconciliar BD/cron; revisa: journalctl -u backupcsr-web -n 50" >&2
+	fi
+	systemctl restart backupcsr-web.service || true
+	echo "gestión de tareas habilitada (BACKUP_MANAGE_JOBS=1, BACKUP_MANAGE_CRON=1)"
 	exit 0
 fi
 

@@ -10,6 +10,7 @@ Regla de sincronización (igual que backend/catalog.yml del portal):
 """
 from __future__ import annotations
 
+import fcntl
 import logging
 import os
 import re
@@ -45,6 +46,25 @@ def join_list(value, limit: int = 512) -> str:
     return ",".join(split_list(value))[:limit]
 
 
+# Columnas escalares de la tabla `jobs` que viajan a MySQL. Se enumeran para no
+# pasar a pymysql claves no-escalares del dict de la tarea (`routes`, `exclusions`,
+# `managed_by`...): pymysql escapa TODOS los valores del dict y revienta con
+# "dict can not be used as parameter" si encuentra listas o dicts.
+JOB_DB_COLUMNS = (
+    "slug", "name", "description", "origin_type", "origin_host", "source",
+    "dest_rel", "lockfile", "enabled", "cron_minute", "cron_hour", "cron_dom",
+    "cron_month", "cron_dow", "sort", "criticality", "owner", "retention_days",
+    "tags", "size_exclude", "notes",
+)
+
+
+def _db_params(job: dict) -> dict:
+    """Parámetros escalares para INSERT/UPDATE de `jobs` (sin listas ni dicts)."""
+    params = {key: job.get(key) for key in JOB_DB_COLUMNS}
+    params["size_exclude"] = join_list(job.get("size_exclude"), 512)
+    return params
+
+
 def load_catalog() -> dict:
     """Catálogo base (jobs.yml) fusionado con el overlay durable de /etc.
 
@@ -62,16 +82,75 @@ def load_catalog() -> dict:
     base.setdefault("jobs", [])
 
     overlay = _load_overlay()
-    if not overlay:
-        return base
+    deleted = deleted_slugs()
     merged: dict[str, dict] = {}
     for item in base["jobs"]:
-        if isinstance(item, dict) and item.get("slug"):
+        # Las tareas base de jobs.yml que se borraron desde el portal quedan en la
+        # blocklist y no se reintroducen. Los overlays NO se filtran: así re-crear un
+        # slug borrado como tarea del portal vuelve a aparecer (el overlay manda).
+        if isinstance(item, dict) and item.get("slug") and item["slug"] not in deleted:
             merged[item["slug"]] = item
     for item in overlay:
         merged[item["slug"]] = item
     base["jobs"] = list(merged.values())
     return base
+
+
+def deleted_slugs() -> set[str]:
+    """Slugs eliminados definitivamente (blocklist durable en /etc)."""
+    path = config.DELETED_JOBS_FILE
+    if not path.is_file():
+        return set()
+    try:
+        text = path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return set()
+    return {token for token in re.split(r"[\s,]+", text) if token}
+
+
+def mark_deleted(slug: str) -> None:
+    """Registra el slug en la blocklist para que `sync-jobs` no lo resucite (idempotente)."""
+    if not slug:
+        return
+    path = config.DELETED_JOBS_FILE
+    path.parent.mkdir(parents=True, exist_ok=True)
+    # flock + temporal único: dos borrados concurrentes no deben perder entradas (si se
+    # pierde una, `sync-jobs` resucitaría una tarea base ya eliminada).
+    lock_path = path.parent / f".{path.name}.lock"
+    with open(lock_path, "a+", encoding="utf-8") as lock:
+        try:
+            fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
+        except OSError:
+            pass
+        try:
+            existing = path.read_text(encoding="utf-8", errors="replace") if path.exists() else ""
+            if slug in {token for token in re.split(r"[\s,]+", existing) if token}:
+                return
+            if existing and not existing.endswith("\n"):
+                existing += "\n"
+            tmp = path.parent / f".{path.name}.{os.getpid()}.tmp"
+            tmp.write_text(existing + slug + "\n", encoding="utf-8")
+            os.chmod(tmp, 0o600)
+            os.replace(tmp, path)
+            log.info("tarea marcada como eliminada: %s", slug)
+        finally:
+            try:
+                fcntl.flock(lock.fileno(), fcntl.LOCK_UN)
+            except OSError:
+                pass
+
+
+def base_slugs() -> set[str]:
+    """Slugs definidos en jobs.yml (catálogo base, sin overlay ni blocklist)."""
+    if not config.CATALOG_PATH.exists():
+        return set()
+    try:
+        with open(config.CATALOG_PATH, "r", encoding="utf-8") as handle:
+            data = yaml.safe_load(handle) or {}
+    except (OSError, yaml.YAMLError):
+        return set()
+    jobs = data.get("jobs", []) if isinstance(data, dict) else []
+    return {item["slug"] for item in jobs if isinstance(item, dict) and item.get("slug")}
 
 
 def _load_overlay() -> list[dict]:
@@ -229,7 +308,6 @@ def sync_jobs() -> int:
         return 0
     slugs = [job["slug"] for job in jobs]
     for job in jobs:
-        params = {**job, "size_exclude": join_list(job.get("size_exclude"))}
         db.execute(
             """
             INSERT INTO jobs (
@@ -252,7 +330,7 @@ def sync_jobs() -> int:
                 size_exclude = COALESCE(NULLIF(size_exclude, ''), VALUES(size_exclude)),
                 notes = COALESCE(NULLIF(notes, ''), VALUES(notes))
             """,
-            params,
+            _db_params(job),
         )
     placeholders = ",".join(["%s"] * len(slugs))
     db.execute(f"UPDATE jobs SET enabled = 0 WHERE slug NOT IN ({placeholders})", slugs)
@@ -266,7 +344,6 @@ def upsert_job(job: dict) -> None:
     A diferencia de `sync_jobs` (que no pisa ediciones), este camino SÍ sobrescribe
     todos los campos: es la definición autoritativa que el portal acaba de validar.
     """
-    params = {**job, "size_exclude": join_list(job.get("size_exclude"), 512)}
     db.execute(
         """
         INSERT INTO jobs (
@@ -291,7 +368,7 @@ def upsert_job(job: dict) -> None:
             retention_days = VALUES(retention_days), tags = VALUES(tags),
             size_exclude = VALUES(size_exclude), notes = VALUES(notes)
         """,
-        params,
+        _db_params(job),
     )
 
 
@@ -309,7 +386,7 @@ def reset_schedule(slug: str) -> None:
                     cron_dom=%(cron_dom)s, cron_month=%(cron_month)s, cron_dow=%(cron_dow)s
                 WHERE slug=%(slug)s
                 """,
-                job,
+                _db_params(job),
             )
             return
     raise KeyError(slug)

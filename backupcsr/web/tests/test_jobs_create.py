@@ -45,6 +45,10 @@ Path(os.environ["BACKUP_CATALOG"]).write_text(
              "origin_host": "base", "source": "taskManager/base", "dest_rel": "base",
              "lockfile": str(TMP / "locks" / "base.lock"),
              "cron": {"minute": "10", "hour": "6-19"}, "sort": 10},
+            {"slug": "base-2", "name": "Base 2", "origin_type": "ftp",
+             "origin_host": "base", "source": "taskManager/base2", "dest_rel": "base2",
+             "lockfile": str(TMP / "locks" / "base2.lock"),
+             "cron": {"minute": "15", "hour": "6-19"}, "sort": 20},
         ]},
         allow_unicode=True, sort_keys=False,
     ),
@@ -127,6 +131,9 @@ check("crear: overlay marca managed_by", overlay["managed_by"] == "portal")
 check("crear: inserta en BD", any("INSERT INTO jobs" in sql for sql, _ in EXECUTED))
 check("crear: reescribe el cron", len(WRITES) == 1, WRITES)
 check("crear: el job aparece en el panel", result["job"].get("slug") == "acme-bd", result.get("job"))
+check("crear: parámetros de BD solo escalares (sin dicts/listas)",
+      all(all(not isinstance(v, (dict, list)) for v in (params or {}).values())
+          for _sql, params in EXECUTED if isinstance(params, dict)), EXECUTED)
 
 EXECUTED.clear()
 check("crear: slug duplicado 409", code(lambda: run(api.create_job(definition(), USER))) == 409)
@@ -182,21 +189,52 @@ updated = run(api.update_job_def("acme-bd", definition(name="Acme BD v2"), USER)
 check("editar: ok", updated.get("ok") is True, updated)
 check("editar: overlay actualizado", catalog.load_overlay("acme-bd")["name"] == "Acme BD v2")
 check("editar: reescribe el cron", len(WRITES) == 1, WRITES)
-check("editar: job no gestionado 409",
-      code(lambda: run(api.update_job_def("base-bd", definition(slug="base-bd"), USER))) == 409)
+# La edición completa aplica también a las tareas base de jobs.yml: se permite el PUT
+# y al guardar la tarea pasa a ser gestionada por el portal (overlay).
+promoted = run(api.update_job_def("base-2", definition(slug="base-2"), USER))
+check("editar: tarea base se promueve a portal",
+      promoted.get("ok") is True and catalog.is_managed("base-2"), promoted)
+check("editar: overlay de la tarea base marca managed_by",
+      catalog.load_overlay("base-2").get("managed_by") == "portal")
+check("editar: slug inexistente 404",
+      code(lambda: run(api.update_job_def("no-existe", definition(slug="no-existe"), USER))) == 404)
 
-# ------------------------------------------------------------------ eliminar
+# ------------------------------------------------------------------ eliminar (definitivo)
 EXECUTED.clear()
 WRITES.clear()
 deleted = run(api.delete_job_def("acme-bd", USER))
 check("eliminar: ok", deleted.get("ok") is True, deleted)
 check("eliminar: script borrado", not (config.JOBS_DIR / "acme-bd.sh").exists())
 check("eliminar: overlay borrado", not catalog.is_managed("acme-bd"))
-check("eliminar: deshabilita en BD",
-      any("UPDATE jobs SET enabled = %s" in sql for sql, _ in EXECUTED), EXECUTED)
+check("eliminar: borra la fila de BD (histórico en cascada)",
+      any("DELETE FROM jobs WHERE slug" in sql for sql, _ in EXECUTED), EXECUTED)
 check("eliminar: reescribe el cron", len(WRITES) == 1, WRITES)
-check("eliminar: job no gestionado 409",
-      code(lambda: run(api.delete_job_def("base-bd", USER))) == 409)
+
+# Eliminar una tarea base de jobs.yml (no gestionada): también es definitivo, y la
+# blocklist evita que sync-jobs la resucite.
+EXECUTED.clear()
+WRITES.clear()
+base_deleted = run(api.delete_job_def("base-bd", USER))
+check("eliminar base: ok", base_deleted.get("ok") is True, base_deleted)
+check("eliminar base: marcada en blocklist", "base-bd" in catalog.deleted_slugs())
+check("eliminar base: borra la fila de BD",
+      any("DELETE FROM jobs WHERE slug" in sql for sql, _ in EXECUTED), EXECUTED)
+check("eliminar base: no resucita en el catálogo",
+      "base-bd" not in [job["slug"] for job in catalog.catalog_jobs()])
+check("eliminar base: reescribe el cron", len(WRITES) == 1, WRITES)
+
+# Eliminar una tarea base EDITADA (promovida a portal): debe quedar definitiva. Antes
+# se borraba solo el overlay y la base resucitaba desde jobs.yml con el script borrado.
+EXECUTED.clear()
+WRITES.clear()
+promoted_deleted = run(api.delete_job_def("base-2", USER))
+check("eliminar base promovida: ok", promoted_deleted.get("ok") is True, promoted_deleted)
+check("eliminar base promovida: marcada en blocklist", "base-2" in catalog.deleted_slugs())
+check("eliminar base promovida: overlay borrado", not catalog.is_managed("base-2"))
+check("eliminar base promovida: no resucita en el catálogo",
+      "base-2" not in [job["slug"] for job in catalog.catalog_jobs()])
+check("eliminar: job inexistente 404",
+      code(lambda: run(api.delete_job_def("no-existe", USER))) == 404)
 
 # ------------------------------------------------------------------ guard del flag
 config.MANAGE_JOBS = False

@@ -22,6 +22,14 @@ NAS_SHARE="${NAS_SHARE:-Backups}"
 NAS_MOUNT=/mnt/nas
 RUN_USER="${RUN_USER:-root}"
 
+# Tareas eliminadas DEFINITIVAMENTE desde el portal (/etc/backupcsr/deleted-jobs.txt,
+# un slug por línea). No se reinstalan sus scripts ni sus líneas de cron, para que un
+# reinstall no las resucite.
+DELETED_FILE="$ETC_DIR/deleted-jobs.txt"
+is_deleted() {
+	[ -f "$DELETED_FILE" ] && grep -qxF -- "$1" "$DELETED_FILE" 2>/dev/null
+}
+
 DO_APT=1
 DO_NAS="${INSTALL_NAS_FSTAB:-1}"
 for arg in "$@"; do
@@ -59,6 +67,17 @@ chmod 0700 "$ETC_DIR/jobs.d" "$ETC_DIR/jobs-backups" 2>/dev/null || true
 echo "== 3/7 Scripts =="
 install -m 0644 "$SRC_DIR/lib/common.sh" "$OPT_DIR/lib/common.sh"
 for job_src in "$SRC_DIR"/jobs/*.sh; do
+	job_slug="$(basename "$job_src" .sh)"
+	if is_deleted "$job_slug"; then
+		echo "omitido (eliminado desde el portal): $job_slug"
+		continue
+	fi
+	# Tarea base editada desde el portal: su script se genera en /opt y manda su
+	# overlay; no re-copiar el del repo (lo revertiría).
+	if [ -f "$ETC_DIR/jobs.d/$job_slug.yml" ]; then
+		echo "omitido (gestionado por el portal): $job_slug"
+		continue
+	fi
 	install -m 0755 "$job_src" "$OPT_DIR/jobs/$(basename "$job_src")"
 done
 for tool_src in "$SRC_DIR"/tools/*.sh; do
@@ -207,6 +226,23 @@ if [ "$CURRENT_TZ" != "America/Bogota" ]; then
 	fi
 fi
 install -m 0644 "$SRC_DIR/cron/backupcsr.cron" /etc/cron.d/backupcsr
+# No reinstalar en cron las tareas eliminadas desde el portal: se quitan sus líneas.
+if [ -f "$DELETED_FILE" ]; then
+	while IFS= read -r _deleted_slug; do
+		[ -n "$_deleted_slug" ] || continue
+		sed -i "\#/jobs/${_deleted_slug}\.sh#d" /etc/cron.d/backupcsr
+	done <"$DELETED_FILE"
+fi
+# Las tareas gestionadas por el portal (con overlay) tampoco usan el horario del cron
+# del repo: se quitan para que `adopt-cron` no pise su horario editado (con
+# BACKUP_MANAGE_CRON=1 se regeneran desde la BD más abajo).
+if [ -d "$ETC_DIR/jobs.d" ]; then
+	for _overlay in "$ETC_DIR"/jobs.d/*.yml; do
+		[ -e "$_overlay" ] || continue
+		_overlay_slug="$(basename "$_overlay" .yml)"
+		sed -i "\#/jobs/${_overlay_slug}\.sh#d" /etc/cron.d/backupcsr
+	done
+fi
 install -m 0644 "$SRC_DIR/logrotate/backupcsr" /etc/logrotate.d/backupcsr
 sed -i 's/\r$//' /etc/cron.d/backupcsr /etc/logrotate.d/backupcsr "$ETC_DIR/credentials.env" "$ETC_DIR/nas.creds"
 chmod 0644 /etc/cron.d/backupcsr /etc/logrotate.d/backupcsr

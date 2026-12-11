@@ -168,6 +168,40 @@ def write(jobs: list[dict]) -> str:
     return text
 
 
+def remove(slug: str) -> bool:
+    """Quita del cron instalado SOLO las líneas de una tarea (sin re-render completo).
+
+    Se usa al borrar con BACKUP_MANAGE_CRON=0, donde el portal no debe reescribir
+    todo /etc/cron.d/backupcsr pero sí evitar dejar un disparo a un script borrado.
+    """
+    target = config.CRON_FILE
+    if not target.exists():
+        return False
+    text = target.read_text(encoding="utf-8")
+    kept: list[str] = []
+    removed = False
+    for raw in text.splitlines():
+        line = raw.strip()
+        if line and not line.startswith("#"):
+            match = JOB_RE.search(line) or SUBMIT_RE.search(line)
+            if match and match.group(1) == slug:
+                removed = True
+                continue
+        kept.append(raw)
+    if not removed:
+        return False
+    new_text = "\n".join(kept)
+    if text.endswith("\n"):
+        new_text += "\n"
+    config.ETC_DIR.mkdir(parents=True, exist_ok=True)
+    tmp = config.ETC_DIR / f".backupcsr.cron.{datetime.now().strftime('%Y%m%d%H%M%S')}.tmp"
+    tmp.write_text(new_text, encoding="utf-8")
+    os.chmod(tmp, 0o644)
+    os.replace(tmp, target)
+    reload_cron()
+    return True
+
+
 def reload_cron() -> bool:
     """cron.service no implementa `reload`; se reinicia el servicio.
 

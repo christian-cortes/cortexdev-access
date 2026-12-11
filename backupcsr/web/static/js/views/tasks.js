@@ -297,8 +297,8 @@ async function remove() {
   const slug = $('newjob-slug').value.trim().toLowerCase();
   if (!slug) return;
   confirmDialog('Eliminar tarea',
-    'Eliminar "' + slug + '"? Se borra el script, el catálogo y su línea de cron; el '
-    + 'histórico de ejecuciones se conserva.', async () => {
+    'Eliminar definitivamente "' + slug + '"? Se borra el script, su línea de cron y el '
+    + 'histórico de ejecuciones. Los datos ya copiados en el NAS se conservan.', async () => {
       try {
         await ctxRef.api.del('/jobs/' + encodeURIComponent(slug));
         hideModal('newJobModal');

@@ -99,6 +99,18 @@ catalog.sync_jobs()
 last_sql, last_params = EXECUTED[-1]
 check("sync: el UPDATE de deshabilitados incluye el slug del overlay",
       "enabled = 0" in last_sql and "acme-bd" in (last_params or []), last_params)
+# Regresión: los parámetros de INSERT/UPDATE deben ser escalares. Antes se pasaba el
+# dict completo (routes/exclusions) y pymysql fallaba con "dict can not be used".
+check("sync: los parámetros a la BD son solo escalares",
+      all(all(not isinstance(v, (dict, list)) for v in params.values())
+          for _sql, params in EXECUTED if isinstance(params, dict)), EXECUTED)
+_probe = catalog._db_params({
+    "slug": "x", "routes": [{"source": "a"}], "exclusions": ["b"],
+    "size_exclude": ["c", "d"],
+})
+check("_db_params: descarta rutas/exclusiones y une size_exclude",
+      "routes" not in _probe and "exclusions" not in _probe
+      and _probe["size_exclude"] == "c,d", _probe)
 
 # --------------------------------------------------------- borrado del overlay
 check("delete_overlay borra", catalog.delete_overlay("acme-bd"))
