@@ -76,7 +76,10 @@ require_remote_host() {
 	local host="$1" addrs a nonloop=0
 	[ -n "$host" ] || die "host de origen vacío en la configuración"
 	command -v getent >/dev/null 2>&1 || return 0
-	addrs="$(getent ahosts "$host" 2>/dev/null | awk '{print $1}' | sort -u)"
+	# getent devuelve !=0 si el nombre no resuelve; sin `|| true` el `set -e` +
+	# `pipefail` abortarían aquí (trap ERR) antes del mensaje claro de la línea
+	# siguiente. Con el fallo tolerado, `addrs` queda vacío y se avisa como se debe.
+	addrs="$(getent ahosts "$host" 2>/dev/null | awk '{print $1}' | sort -u)" || true
 	[ -n "$addrs" ] || die "el host de origen '$host' no resuelve (revisar DNS)"
 	while IFS= read -r a; do
 		[ -n "$a" ] || continue
