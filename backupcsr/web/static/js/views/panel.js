@@ -13,6 +13,7 @@ import {
   relTimeFuture, scheduleText, toast, confirmDialog, statusClass, statusLabel,
 } from '../ui.js';
 import { sparkline, barList, emptyChart, diskGauge, stackedDaily } from '../chart.js?v=13';
+import { editableField } from './editable.js?v=1';
 
 let ctxRef = null;
 let tickTimer = null;
@@ -622,19 +623,25 @@ function actionsCell(job, opts) {
   items.push(menuItem('log', 'fa-solid fa-file-lines', 'Ver log', true));
   items.push(menuItem('history', 'fa-solid fa-clock-rotate-left', 'Historial', true));
   items.push(menuItem('files', 'fa-solid fa-folder-open', 'Archivos', true));
-  const portalManaged = job.managed_by === 'portal' && opts.manageJobs;
-  if (portalManaged) {
-    // Un único editor autoritativo para las tareas del portal: evita que Ficha/Horario
-    // (PATCH parcial) y Editar definición (PUT) desincronicen overlay, script y cron.
+  // Edición completa para CUALQUIER tarea con la gestión activa. Al guardar, una
+  // tarea base de jobs.yml pasa a gestionada por el portal (se escribe su overlay).
+  if (opts.manageJobs) {
     items.push(el('li', {}, [el('hr', { class: 'dropdown-divider' })]));
     items.push(menuItem('edit-def', 'fa-solid fa-sliders', 'Editar definición', idle,
       idle ? 'Rutas, credenciales y script' : 'Requiere tarea detenida'));
-    items.push(menuItem('delete', 'fa-solid fa-trash', 'Eliminar tarea', idle,
-      idle ? 'Borra script, catálogo y cron (conserva histórico)' : 'Requiere tarea detenida'));
-  } else {
+  }
+  // Las tareas que aún no son del portal (o con la gestión desactivada) conservan la
+  // edición rápida parcial de Ficha/Horario.
+  if (job.managed_by !== 'portal' || !opts.manageJobs) {
     items.push(menuItem('ficha', 'fa-solid fa-id-card', 'Ficha', true));
     items.push(menuItem('schedule', 'fa-solid fa-calendar-days', 'Horario', opts.canManage,
       opts.canManage ? 'Editar horario' : 'Requiere admin y BACKUP_MANAGE_CRON=1'));
+  }
+  // Eliminar definitivamente: disponible para cualquier tarea con la gestión activa.
+  if (opts.manageJobs) {
+    items.push(el('li', {}, [el('hr', { class: 'dropdown-divider' })]));
+    items.push(menuItem('delete', 'fa-solid fa-trash', 'Eliminar tarea', idle,
+      idle ? 'Borra script, cron e histórico; los datos del NAS se conservan' : 'Requiere tarea detenida'));
   }
   items.push(menuItem('toggle', job.enabled ? 'fa-solid fa-toggle-off' : 'fa-solid fa-toggle-on',
     job.enabled ? 'Deshabilitar' : 'Habilitar', opts.canManage && idle,
@@ -658,21 +665,44 @@ function detailValue(label, children) {
   ]);
 }
 
-/* Fila de detalle (tras el +): destino, programación y ficha secundaria. */
+/* Fila de detalle (tras el +): ficha y programación EDITABLES en línea.
+   Los campos complejos (rutas/credenciales) se editan con «Editar definición». */
 function jobDetailRow(job, expanded, opts) {
+  const canFicha = !!opts.isAdmin;
+  const canSchedule = !!opts.canManage;
+  const sizeExclude = Array.isArray(job.size_exclude)
+    ? job.size_exclude.join(', ') : (job.size_exclude || '');
+  const saveInline = (field) => async (next) => {
+    await ctxRef.api.patch('/jobs/' + encodeURIComponent(job.slug), { [field]: next });
+    job[field] = next;
+    renderJobs(ctxRef.state);
+  };
   const fields = [
+    editableField({ label: 'Nombre', value: job.name, editable: canFicha, onSave: saveInline('name') }),
+    editableField({ label: 'Descripción', value: job.description, editable: canFicha, onSave: saveInline('description') }),
+    editableField({
+      label: 'Criticidad', value: job.criticality || 'media', type: 'select', editable: canFicha,
+      options: [{ value: 'alta', label: 'alta' }, { value: 'media', label: 'media' }, { value: 'baja', label: 'baja' }],
+      onSave: saveInline('criticality'),
+    }),
+    editableField({ label: 'Responsable', value: job.owner, editable: canFicha, onSave: saveInline('owner') }),
+    editableField({
+      label: 'Retención (días)', value: job.retention_days, type: 'number', editable: canFicha,
+      onSave: saveInline('retention_days'),
+    }),
+    editableField({ label: 'Etiquetas', value: job.tags, editable: canFicha, onSave: saveInline('tags') }),
+    editableField({ label: 'Excluir tamaño', value: sizeExclude, editable: canFicha, onSave: saveInline('size_exclude') }),
+    editableField({ label: 'Orden', value: job.sort, type: 'number', editable: canFicha, onSave: saveInline('sort') }),
+    editableField({ label: 'Notas', value: job.notes, type: 'textarea', editable: canFicha, onSave: saveInline('notes') }),
     detailValue('Destino', [el('span', { class: 'mono', text: '/mnt/nas/' + (job.dest_rel || '') })]),
-    detailValue('Programación', [
-      el('code', { text: scheduleText(job) }),
-      el('span', {
-        class: 'badge rounded-pill ms-1 ' + (job.enabled ? 'pill-ok' : 'pill-unknown'),
-        text: job.enabled ? 'habilitada' : 'deshabilitada',
-      }),
-    ]),
     detailValue('Origen', [el('span', { class: 'mono', text: (job.source || '—') + ' · ' + (job.origin_type || '') })]),
-    detailValue('Responsable', [el('span', { text: job.owner || '—' })]),
-    detailValue('Etiquetas', [el('span', { text: tagList(job.tags).join(', ') || '—' })]),
-    detailValue('Retención', [el('span', { text: job.retention_days ? job.retention_days + ' días' : '—' })]),
+    editableField({ label: 'Habilitada', value: job.enabled, type: 'toggle', editable: canSchedule, onSave: saveInline('enabled') }),
+    editableField({ label: 'Cron · minuto', value: job.cron_minute, mono: true, editable: canSchedule, onSave: saveInline('cron_minute') }),
+    editableField({ label: 'Cron · hora', value: job.cron_hour, mono: true, editable: canSchedule, onSave: saveInline('cron_hour') }),
+    editableField({ label: 'Cron · día mes', value: job.cron_dom, mono: true, editable: canSchedule, onSave: saveInline('cron_dom') }),
+    editableField({ label: 'Cron · mes', value: job.cron_month, mono: true, editable: canSchedule, onSave: saveInline('cron_month') }),
+    editableField({ label: 'Cron · día semana', value: job.cron_dow, mono: true, editable: canSchedule, onSave: saveInline('cron_dow') }),
+    editableField({ label: 'Lockfile', value: job.lockfile, mono: true, editable: canSchedule, onSave: saveInline('lockfile') }),
   ];
   if (job.schedule_drift) {
     fields.push(el('div', { class: 'detail-field detail-warn' }, [
@@ -746,15 +776,19 @@ function jobRow(job, opts) {
 
 /* --------------------------- selección y acciones -------------------------- */
 
-/* El Panel (dashboard) solo muestra las copias activas: las deshabilitadas siguen
-   visibles y gestionables en las demás vistas (Programación, Historial, Archivos). */
+/* El Panel (dashboard) solo muestra las copias activas en sus estadísticas. La
+   vista Programación gestiona TODAS (habilitadas y deshabilitadas). */
 function panelJobs(state) {
   const jobs = Array.isArray(state.jobs) ? state.jobs : [];
   return jobs.filter((job) => !!job.enabled);
 }
 
+function tableJobs(state) {
+  return Array.isArray(state.jobs) ? state.jobs : [];
+}
+
 function filteredRows(state) {
-  const jobs = panelJobs(state);
+  const jobs = tableJobs(state);
   const term = String(state.jobsSearch || '').trim().toLowerCase();
   return term
     ? jobs.filter((job) => [job.name, job.slug, job.tags, job.owner, job.notes]
@@ -865,7 +899,7 @@ function renderJobs(state) {
   if (!body) return;
   const count = $('jobs-count');
   const allJobs = Array.isArray(state.jobs) ? state.jobs : [];
-  const jobs = panelJobs(state);
+  const jobs = tableJobs(state);
   const rows = filteredRows(state);
 
   // La selección y el detalle solo se conservan si la tarea sigue existiendo.
@@ -886,8 +920,6 @@ function renderJobs(state) {
       : 'No se pudieron cargar las tareas: el servidor no devolvió la lista.';
   } else if (!allJobs.length) {
     message = 'El catálogo no tiene tareas (/etc/cron.d/backupcsr + jobs.yml).';
-  } else if (!jobs.length) {
-    message = 'No hay copias activas. Las deshabilitadas están en Programación.';
   } else if (filtered) {
     message = 'Sin coincidencias para «' + String(state.jobsSearch || '').trim() + '».';
   }
@@ -1044,8 +1076,8 @@ async function handleAction(action, slug) {
       ctxRef.openEditJob(job);
     } else if (action === 'delete') {
       confirmDialog('Eliminar tarea',
-        'Eliminar "' + job.name + '"? Se borra el script, el catálogo y su línea de cron; '
-        + 'el histórico de ejecuciones se conserva.', async () => {
+        'Eliminar definitivamente "' + job.name + '"? Se borra el script, su línea de cron y '
+        + 'el histórico de ejecuciones. Los datos ya copiados en el NAS se conservan.', async () => {
           try {
             await ctxRef.api.del('/jobs/' + slug);
             toast('Tarea eliminada: ' + job.name, 'ok');
@@ -1155,56 +1187,62 @@ function startTicker() {
   }, 2000);
 }
 
+/* Cablea la tabla de gestión (vive en la vista Programación). */
+function mountTable(ctx) {
+  ctxRef = ctx;
+  startTicker();
+  const body = $('jobs-body');
+  if (body) {
+    body.addEventListener('click', (event) => {
+      const expandButton = event.target.closest('button.js-expand');
+      if (expandButton) {
+        event.preventDefault();
+        const row = expandButton.closest('tr[data-slug]');
+        toggleExpanded(expandButton.getAttribute('data-slug') ||
+          (row && row.getAttribute('data-slug')));
+        return;
+      }
+      const actionButton = event.target.closest('button[data-action]');
+      if (actionButton) {
+        if (actionButton.disabled) return;
+        event.preventDefault();
+        const row = actionButton.closest('tr');
+        const slug = actionButton.getAttribute('data-slug') ||
+          (row && row.getAttribute('data-slug'));
+        handleAction(actionButton.getAttribute('data-action'), slug);
+        return;
+      }
+      if (event.target.closest('button, a, input, .dropdown-menu, .dropdown-toggle')) return;
+      const row = event.target.closest('tr[data-slug]');
+      if (row) selectRow(row.getAttribute('data-slug'), event);
+    });
+    body.addEventListener('keydown', (event) => {
+      if (event.key !== 'Enter' && event.key !== ' ') return;
+      if (event.target.closest('button, a, input, .dropdown-menu')) return;
+      const row = event.target.closest('tr[data-slug]');
+      if (!row) return;
+      event.preventDefault();
+      if (event.key === 'Enter') toggleExpanded(row.getAttribute('data-slug'));
+      else selectRow(row.getAttribute('data-slug'), event);
+    });
+  }
+  const bar = $('jobs-actionbar');
+  if (bar) {
+    bar.addEventListener('click', (event) => {
+      const button = event.target.closest('button[data-bulk]');
+      if (button && !button.disabled) handleBulk(button.getAttribute('data-bulk'));
+    });
+  }
+  const newButton = $('jobs-new');
+  if (newButton) newButton.addEventListener('click', () => ctxRef.openNewJob());
+}
+
+/* Vista Panel = dashboard (KPIs, disco, gráficos y estadísticas). */
 export const panel = {
   id: 'panel',
   admin: false,
   mount(ctx) {
     ctxRef = ctx;
-    startTicker();
-    const body = $('jobs-body');
-    if (body) {
-      body.addEventListener('click', (event) => {
-        const expandButton = event.target.closest('button.js-expand');
-        if (expandButton) {
-          event.preventDefault();
-          const row = expandButton.closest('tr[data-slug]');
-          toggleExpanded(expandButton.getAttribute('data-slug') ||
-            (row && row.getAttribute('data-slug')));
-          return;
-        }
-        const actionButton = event.target.closest('button[data-action]');
-        if (actionButton) {
-          if (actionButton.disabled) return;
-          event.preventDefault();
-          const row = actionButton.closest('tr');
-          const slug = actionButton.getAttribute('data-slug') ||
-            (row && row.getAttribute('data-slug'));
-          handleAction(actionButton.getAttribute('data-action'), slug);
-          return;
-        }
-        if (event.target.closest('button, a, input, .dropdown-menu, .dropdown-toggle')) return;
-        const row = event.target.closest('tr[data-slug]');
-        if (row) selectRow(row.getAttribute('data-slug'), event);
-      });
-      body.addEventListener('keydown', (event) => {
-        if (event.key !== 'Enter' && event.key !== ' ') return;
-        if (event.target.closest('button, a, input, .dropdown-menu')) return;
-        const row = event.target.closest('tr[data-slug]');
-        if (!row) return;
-        event.preventDefault();
-        if (event.key === 'Enter') toggleExpanded(row.getAttribute('data-slug'));
-        else selectRow(row.getAttribute('data-slug'), event);
-      });
-    }
-    const bar = $('jobs-actionbar');
-    if (bar) {
-      bar.addEventListener('click', (event) => {
-        const button = event.target.closest('button[data-bulk]');
-        if (button && !button.disabled) handleBulk(button.getAttribute('data-bulk'));
-      });
-    }
-    // El filtro de #jobs-search lo gobierna shell.js (setupFilters), que además
-    // descarta el autofill del navegador.
     const selectJob = $('chart-job');
     if (selectJob) selectJob.addEventListener('change', () => renderCharts(ctxRef.state));
     const statsWindow = $('stats-window');
@@ -1220,16 +1258,14 @@ export const panel = {
         renderStats(ctxRef.state);
       });
     }
-    const newButton = $('jobs-new');
-    if (newButton) newButton.addEventListener('click', () => ctxRef.openNewJob());
   },
   render(ctx) {
     ctxRef = ctx;
     renderSummary(ctx.state);
-    renderJobs(ctx.state);
   },
   renderSummary(state) { renderSummary(state); },
   renderCharts(state) { renderCharts(state); },
   renderJobs(state) { renderJobs(state); },
   renderBatch(state) { renderBatch(state); },
+  mountTable(ctx) { mountTable(ctx); },
 };

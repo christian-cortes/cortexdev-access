@@ -12,7 +12,7 @@
 	<link rel="stylesheet" href="/vendor/fontawesome/css/all.min.css">
 	<link rel="stylesheet" href="/style.css?v=13">
 	<script src="/vendor/bootstrap/bootstrap.bundle.min.js" defer></script>
-	<script type="module" src="/js/shell.js?v=17"></script>
+	<script type="module" src="/js/shell.js?v=18"></script>
 </head>
 
 <body>
@@ -28,13 +28,13 @@
 			</div>
 			<nav class="sidebar-nav" id="sidebar-nav">
 				<div class="nav-section">Operación</div>
-				<a class="nav-item" href="#/panel" data-view="panel"><i class="fa-solid fa-gauge-high"></i><span>Panel</span></a>
-				<a class="nav-item" href="#/historial" data-view="historial"><i class="fa-solid fa-clock-rotate-left"></i><span>Historial</span></a>
-				<a class="nav-item" href="#/archivos" data-view="archivos"><i class="fa-solid fa-folder-tree"></i><span>Archivos</span></a>
-				<a class="nav-item" href="#/programacion" data-view="programacion"><i class="fa-solid fa-calendar-days"></i><span>Programación</span></a>
+				<a class="nav-item" href="/panel" data-view="panel"><i class="fa-solid fa-gauge-high"></i><span>Panel</span></a>
+				<a class="nav-item" href="/historial" data-view="historial"><i class="fa-solid fa-clock-rotate-left"></i><span>Historial</span></a>
+				<a class="nav-item" href="/archivos" data-view="archivos"><i class="fa-solid fa-folder-tree"></i><span>Archivos</span></a>
+				<a class="nav-item" href="/programacion" data-view="programacion"><i class="fa-solid fa-calendar-days"></i><span>Programación</span></a>
 				<div class="nav-section" data-admin>Administración</div>
-				<a class="nav-item" href="#/usuarios" data-view="usuarios" data-admin><i class="fa-solid fa-users-gear"></i><span>Usuarios</span></a>
-				<a class="nav-item" href="#/auditoria" data-view="auditoria" data-admin><i class="fa-solid fa-clipboard-list"></i><span>Auditoría</span></a>
+				<a class="nav-item" href="/usuarios" data-view="usuarios" data-admin><i class="fa-solid fa-users-gear"></i><span>Usuarios</span></a>
+				<a class="nav-item" href="/auditoria" data-view="auditoria" data-admin><i class="fa-solid fa-clipboard-list"></i><span>Auditoría</span></a>
 			</nav>
 			<div class="sidebar-foot">
 				<span><span class="dot" id="sb-db"></span>MySQL <span id="sb-db-text">—</span></span>
@@ -120,72 +120,6 @@
 							</div>
 						</div>
 					</div>
-					<div class="d-flex align-items-center justify-content-between mb-2 gap-2 flex-wrap">
-						<h2 class="h6 mb-0">Copias programadas</h2>
-						<div class="d-flex align-items-center gap-2">
-							<button type="button" class="btn btn-sm btn-primary" id="jobs-new" hidden>
-								<i class="fa-solid fa-plus"></i><span>Nueva tarea</span></button>
-							<div class="input-group input-group-sm table-search">
-								<span class="input-group-text"><i class="fa-solid fa-magnifying-glass"></i></span>
-								<input id="jobs-search" class="form-control" name="jobs-filter" type="search" readonly
-									placeholder="Filtrar tareas…" aria-label="Filtrar tareas" autocomplete="off"
-									autocapitalize="off" autocorrect="off" spellcheck="false" data-form-type="other"
-									data-lpignore="true">
-							</div>
-							<span class="badge rounded-pill pill-brand" id="jobs-count">0</span>
-						</div>
-					</div>
-					<div class="actionbar mb-2" id="jobs-actionbar">
-						<span class="small text-body-secondary" id="jobs-selected">
-							<i class="fa-solid fa-hand-pointer me-1"></i>Sin selección · clic en una fila, Ctrl/Mayús para varias
-						</span>
-						<div class="btn-group btn-group-sm" role="group" aria-label="Selección">
-							<button type="button" class="btn btn-outline-secondary" data-bulk="all"
-								title="Seleccionar todas las tareas visibles">
-								<i class="fa-solid fa-check-double"></i><span>Todo</span></button>
-							<button type="button" class="btn btn-outline-secondary" data-bulk="none"
-								title="Quitar la selección">
-								<i class="fa-solid fa-eraser"></i><span>Ninguna</span></button>
-						</div>
-						<div class="btn-group btn-group-sm ms-auto flex-wrap" role="group"
-							aria-label="Acciones masivas">
-							<button type="button" class="btn btn-outline-primary" data-bulk="run" disabled>
-								<i class="fa-solid fa-play"></i><span>Ejecutar</span></button>
-							<button type="button" class="btn btn-outline-warning" data-bulk="retry" disabled>
-								<i class="fa-solid fa-rotate-right"></i><span>Reintentar fallidas</span></button>
-							<button type="button" class="btn btn-outline-secondary" data-bulk="dry" disabled>
-								<i class="fa-solid fa-flask"></i><span>Dry-run</span></button>
-							<button type="button" class="btn btn-outline-secondary" data-bulk="size" disabled>
-								<i class="fa-solid fa-ruler-combined"></i><span>Medir tamaños</span></button>
-							<button type="button" class="btn btn-outline-success" data-bulk="toggle" disabled>
-								<i class="fa-solid fa-toggle-on"></i><span>Habilitar/Deshabilitar</span></button>
-							<button type="button" class="btn btn-outline-secondary" data-bulk="export-csv" disabled>
-								<i class="fa-solid fa-file-csv"></i><span>Exportar CSV</span></button>
-						</div>
-						<span class="small text-body-secondary w-100" id="jobs-batch" hidden></span>
-					</div>
-					<div class="table-shell table-responsive">
-						<table class="table table-hover align-middle" id="jobs-table">
-							<thead>
-								<tr>
-									<th class="col-expand" aria-label="Detalle"></th>
-									<th>Job</th>
-									<th>Estado</th>
-									<th>Tamaño</th>
-									<th>Última</th>
-									<th>Próxima</th>
-									<th class="text-end">Acciones</th>
-								</tr>
-							</thead>
-							<tbody id="jobs-body"></tbody>
-						</table>
-					</div>
-					<p class="small text-body-secondary mt-2 mb-0">
-						Haz clic en una fila para seleccionarla (Ctrl/Cmd+clic alterna, Mayús+clic toma
-						un rango) y opera desde la barra superior. El <strong>+</strong> muestra destino y
-						programación, y el menú <strong>⋮</strong> reúne las acciones de cada tarea.
-						Mientras una copia corre, su barra de progreso aparece en <strong>Estado</strong>.
-					</p>
 
 					<div class="d-flex align-items-center justify-content-between mb-2 mt-4 gap-2 flex-wrap">
 						<h2 class="h6 mb-0">Estadísticas</h2>
@@ -320,14 +254,74 @@
 							</p>
 						</div>
 					</div>
-					<div class="table-shell table-responsive mb-3">
-						<table class="table table-hover align-middle">
+					<div class="d-flex align-items-center justify-content-between mb-2 gap-2 flex-wrap">
+						<h2 class="h6 mb-0">Copias programadas</h2>
+						<div class="d-flex align-items-center gap-2">
+							<button type="button" class="btn btn-sm btn-primary" id="jobs-new" hidden>
+								<i class="fa-solid fa-plus"></i><span>Nueva tarea</span></button>
+							<div class="input-group input-group-sm table-search">
+								<span class="input-group-text"><i class="fa-solid fa-magnifying-glass"></i></span>
+								<input id="jobs-search" class="form-control" name="jobs-filter" type="search" readonly
+									placeholder="Filtrar tareas…" aria-label="Filtrar tareas" autocomplete="off"
+									autocapitalize="off" autocorrect="off" spellcheck="false" data-form-type="other"
+									data-lpignore="true">
+							</div>
+							<span class="badge rounded-pill pill-brand" id="jobs-count">0</span>
+						</div>
+					</div>
+					<div class="actionbar mb-2" id="jobs-actionbar">
+						<span class="small text-body-secondary" id="jobs-selected">
+							<i class="fa-solid fa-hand-pointer me-1"></i>Sin selección · clic en una fila, Ctrl/Mayús para varias
+						</span>
+						<div class="btn-group btn-group-sm" role="group" aria-label="Selección">
+							<button type="button" class="btn btn-outline-secondary" data-bulk="all"
+								title="Seleccionar todas las tareas visibles">
+								<i class="fa-solid fa-check-double"></i><span>Todo</span></button>
+							<button type="button" class="btn btn-outline-secondary" data-bulk="none"
+								title="Quitar la selección">
+								<i class="fa-solid fa-eraser"></i><span>Ninguna</span></button>
+						</div>
+						<div class="btn-group btn-group-sm ms-auto flex-wrap" role="group"
+							aria-label="Acciones masivas">
+							<button type="button" class="btn btn-outline-primary" data-bulk="run" disabled>
+								<i class="fa-solid fa-play"></i><span>Ejecutar</span></button>
+							<button type="button" class="btn btn-outline-warning" data-bulk="retry" disabled>
+								<i class="fa-solid fa-rotate-right"></i><span>Reintentar fallidas</span></button>
+							<button type="button" class="btn btn-outline-secondary" data-bulk="dry" disabled>
+								<i class="fa-solid fa-flask"></i><span>Dry-run</span></button>
+							<button type="button" class="btn btn-outline-secondary" data-bulk="size" disabled>
+								<i class="fa-solid fa-ruler-combined"></i><span>Medir tamaños</span></button>
+							<button type="button" class="btn btn-outline-success" data-bulk="toggle" disabled>
+								<i class="fa-solid fa-toggle-on"></i><span>Habilitar/Deshabilitar</span></button>
+							<button type="button" class="btn btn-outline-secondary" data-bulk="export-csv" disabled>
+								<i class="fa-solid fa-file-csv"></i><span>Exportar CSV</span></button>
+						</div>
+						<span class="small text-body-secondary w-100" id="jobs-batch" hidden></span>
+					</div>
+					<div class="table-shell table-responsive">
+						<table class="table table-hover align-middle" id="jobs-table">
 							<thead>
-								<tr><th>Job</th><th>Programación</th><th>Estado</th><th>Acciones</th></tr>
+								<tr>
+									<th class="col-expand" aria-label="Detalle"></th>
+									<th>Job</th>
+									<th>Estado</th>
+									<th>Tamaño</th>
+									<th>Última</th>
+									<th>Próxima</th>
+									<th class="text-end">Acciones</th>
+								</tr>
 							</thead>
-							<tbody id="cron-body"></tbody>
+							<tbody id="jobs-body"></tbody>
 						</table>
 					</div>
+					<p class="small text-body-secondary mt-2 mb-0">
+						Centro de gestión: haz clic en una fila para seleccionarla (Ctrl/Cmd+clic alterna,
+						Mayús+clic toma un rango) y opera desde la barra superior. El <strong>+</strong>
+						despliega la ficha y la programación para editarlas <strong>en línea</strong>
+						(nombre, criticidad, dueño, retención, etiquetas, notas, cron…); los campos
+						complejos (rutas y credenciales) van en <strong>Editar definición</strong> del menú
+						<strong>⋮</strong>, que reúne además ejecutar, dry-run, reintentar y eliminar.
+					</p>
 					<h3 class="section-title">Diferencias</h3>
 					<pre class="log" id="cron-diff"></pre>
 					<h3 class="section-title mt-3">Render propuesto</h3>

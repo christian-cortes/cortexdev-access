@@ -5,15 +5,16 @@ import {
   $, el, icon, pill, fmtDate, fmtDuration, fmtGb, relTime, toast, confirmDialog,
   openModal, hideModal,
 } from './ui.js';
-import { panel } from './views/panel.js?v=17';
+import { panel } from './views/panel.js?v=20';
+import { programacion } from './views/programacion.js?v=1';
 import { history } from './views/history.js';
 import { files } from './views/files.js';
-import { schedule, openEditor } from './views/schedule.js';
+import { openEditor } from './views/schedule.js?v=2';
 import { users } from './views/users.js';
 import { audit } from './views/audit.js';
-import { tasks, openNewJob, openEditJob } from './views/tasks.js?v=15';
+import { tasks, openNewJob, openEditJob } from './views/tasks.js?v=16';
 
-const VIEWS = [panel, history, files, schedule, users, audit];
+const VIEWS = [panel, programacion, history, files, users, audit];
 
 const state = {
   user: null,
@@ -47,7 +48,6 @@ const state = {
 };
 
 const mounted = {};
-let pendingView = null;
 let refreshTimer = null;
 
 const ctx = {
@@ -60,7 +60,7 @@ const ctx = {
   openLog,
   openRun,
   openSchedule: (job, tab) => {
-    ensureMounted(schedule);
+    ensureMounted(programacion);
     const isAdmin = !!(state.user && state.user.role === 'admin');
     openEditor(job, {
       isAdmin: isAdmin,
@@ -228,7 +228,7 @@ async function loadStats(force) {
 async function loadBatch() {
   try {
     state.batch = await api.get('/jobs/batch');
-    if (state.tab === 'panel') panel.renderBatch(state);
+    panel.renderBatch(state);
   } catch (e) {
     /* endpoint no disponible o sin sesión: se reintenta en el próximo ciclo */
   }
@@ -553,16 +553,16 @@ function activate(name) {
 }
 
 function go(name) {
-  const target = '#/' + name;
-  if (location.hash !== target) {
-    pendingView = name;
-    location.hash = target;
+  const target = '/' + name;
+  if (location.pathname !== target) {
+    window.history.pushState({ view: name }, '', target);
   }
   activate(name);
 }
 
 function currentView() {
-  return (location.hash || '').replace(/^#\/?/, '') || 'panel';
+  const first = location.pathname.replace(/^\/+/, '').split('/')[0];
+  return VIEWS.some((v) => v.id === first) ? first : 'panel';
 }
 
 /* --------------------------------- sidebar -------------------------------- */
@@ -728,7 +728,7 @@ function setupFilters() {
   if (!input) return;
   const apply = (value) => {
     state.jobsSearch = value;
-    if (state.tab === 'panel') panel.renderJobs(state);
+    panel.renderJobs(state);
   };
   const unlock = () => input.removeAttribute('readonly');
   ['pointerdown', 'touchstart', 'focusin', 'keydown'].forEach((event) => {
@@ -795,14 +795,15 @@ function startRefresh() {
   }, 30000);
 }
 
-window.addEventListener('hashchange', () => {
-  const name = currentView();
-  if (pendingView === name) {
-    pendingView = null;
-    return;
-  }
-  activate(name);
+window.addEventListener('popstate', () => {
+  activate(currentView());
 });
+
+/* Compatibilidad con marcadores antiguos #/seccion -> /seccion. */
+if (location.hash && location.hash.indexOf('#/') === 0) {
+  const legacy = location.hash.replace(/^#\/?/, '') || 'panel';
+  window.history.replaceState(null, '', '/' + legacy);
+}
 
 async function bootstrap() {
   try {
@@ -825,7 +826,13 @@ async function bootstrap() {
   });
   $('user-name').closest('.dropdown').classList.toggle('d-none', false);
   await loadAll(false);
-  activate(currentView());
+  // Normaliza la URL inicial (/ y rutas desconocidas -> /panel) para que cada
+  // sección siempre tenga una URL canónica.
+  const initial = currentView();
+  if (location.pathname !== '/' + initial) {
+    window.history.replaceState({ view: initial }, '', '/' + initial);
+  }
+  activate(initial);
   startRefresh();
 }
 

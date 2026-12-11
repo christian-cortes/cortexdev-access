@@ -95,46 +95,6 @@ function effectiveSchedule(job) {
   };
 }
 
-function renderTable(state) {
-  const body = $('cron-body');
-  const isAdmin = !!(state.user && state.user.role === 'admin');
-  const canManage = state.manageCron && isAdmin;
-  body.innerHTML = '';
-  (state.jobs || []).forEach((job) => {
-    const actions = el('td', { class: 'text-nowrap' });
-    const button = el('button', {
-      type: 'button',
-      class: 'btn btn-sm btn-outline-' + (isAdmin ? 'secondary' : 'light'),
-      title: isAdmin ? 'Editar la ficha y el horario' : 'Solo lectura',
-      onclick: () => openEditor(job, { isAdmin: isAdmin, canManage: canManage, tab: 'programacion' }),
-    });
-    button.innerHTML = '<i class="fa-solid fa-pen-to-square"></i><span>' +
-      (isAdmin ? 'Editar' : 'Ver') + '</span>';
-    actions.appendChild(button);
-    const scheduleCell = el('td', {}, [
-      el('code', { text: scheduleText(effectiveSchedule(job)) }),
-    ]);
-    if (job.schedule_drift) {
-      scheduleCell.appendChild(el('div', { class: 'd-flex align-items-center gap-1 mt-1' }, [
-        el('span', { class: 'badge rounded-pill pill-warn', text: 'desvío' }),
-        el('span', { class: 'small muted', text: 'BD: ' + scheduleText(job) }),
-      ]));
-    }
-    body.appendChild(el('tr', {}, [
-      el('td', {}, [
-        el('div', { class: 'fw-semibold', text: job.name }),
-        el('div', { class: 'muted mono', text: job.slug }),
-      ]),
-      scheduleCell,
-      el('td', {}, [el('span', {
-        class: 'badge rounded-pill ' + (job.enabled ? 'pill-ok' : 'pill-unknown'),
-        text: job.enabled ? 'habilitada' : 'deshabilitada',
-      })]),
-      actions,
-    ]));
-  });
-}
-
 function renderPresets() {
   const box = $('schedule-presets');
   box.innerHTML = '';
@@ -305,7 +265,6 @@ export const schedule = {
   },
   render(ctx) {
     ctxRef = ctx;
-    renderTable(ctx.state);
     loadCron();
   },
   openEditor,
