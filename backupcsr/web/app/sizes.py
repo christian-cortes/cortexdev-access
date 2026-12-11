@@ -197,7 +197,13 @@ def job_size(job: dict, force: bool = False) -> dict:
     now = time.time()
     with _lock_for(slug):
         cached = _cache.get(slug)
-        if cached and not force and (now - cached["_ts"]) < config.SIZE_TTL:
+        # Un resultado con error es transitorio y NO se sirve como fresco: el
+        # destino puede no existir antes de la primera copia (o el NAS montarse
+        # después) y el planificador, que mide en OTRO proceso y solo guarda el
+        # snapshot en la BD, no refresca esta caché. Re-medir en el próximo warm
+        # evita que "el destino no existe" quede pegado hasta SIZE_TTL.
+        if (cached and not force and (now - cached["_ts"]) < config.SIZE_TTL
+                and not cached.get("error")):
             return {**_public(cached), "cached": True, "pending": False}
         if not force and job_running(job):
             if cached:

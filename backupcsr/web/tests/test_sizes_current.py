@@ -76,6 +76,26 @@ result = sizes.current(JOB)
 check("con caché: devuelve bytes", result.get("bytes") == 123 and result.get("cached") is True,
       result)
 
+# Un error cacheado NO se sirve como fresco: se re-mide. Regresión de "el destino
+# no existe" quedándose pegado tras la primera copia (el planificador mide en otro
+# proceso y solo guarda el snapshot en la BD; no refresca esta caché).
+orig_compute = sizes._compute
+orig_running = sizes.job_running
+sizes._compute = lambda job: {"bytes": 10, "files": 1, "truncated": False, "error": None}
+sizes.job_running = lambda job: False
+try:
+    sizes._cache["demo"] = {
+        "bytes": None, "files": 0, "truncated": False,
+        "error": "el destino no existe", "_ts": time.time(),
+    }
+    result = sizes.job_size(JOB)
+finally:
+    sizes._compute = orig_compute
+    sizes.job_running = orig_running
+check("error cacheado: se re-mide (no se sirve fresco)",
+      result.get("error") is None and result.get("bytes") == 10 and result.get("cached") is False,
+      result)
+
 shutil.rmtree(TMP, ignore_errors=True)
 
 print()
